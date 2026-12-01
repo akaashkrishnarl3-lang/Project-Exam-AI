@@ -1,0 +1,323 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String         @id @default(uuid())
+  name         String
+  email        String         @unique
+  passwordHash String
+  studyHours   Float          @default(2.0)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  subjects     Subject[]
+  studyPlans   StudyPlan[]
+  quizzes      Quiz[]
+  attempts     QuizAttempt[]
+  materials    StudyMaterial[]
+  pastPapers   PastPaper[]
+  tutorConversations TutorConversation[]
+}
+
+model Subject {
+  id                String            @id @default(uuid())
+  userId            String
+  name              String
+  description       String?
+  examDate          DateTime?
+  dailyStudyMinutes Int               @default(60)
+  targetScore       Int               @default(85)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  units             Unit[]
+  materials         StudyMaterial[]
+  questions         Question[]
+  quizzes           Quiz[]
+  studyPlans        StudyPlan[]
+  pastPapers        PastPaper[]
+  questionPatterns  QuestionPattern[]
+  tutorConversations TutorConversation[]
+
+  @@index([userId])
+}
+
+model Unit {
+  id        String    @id @default(uuid())
+  subjectId String
+  name      String
+  order     Int       @default(1)
+  createdAt DateTime  @default(now())
+
+  subject   Subject   @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  topics    Topic[]
+
+  @@index([subjectId])
+}
+
+model Topic {
+  id                 String              @id @default(uuid())
+  unitId             String
+  name               String
+  description        String?
+  order              Int                 @default(1)
+  createdAt          DateTime            @default(now())
+
+  unit               Unit                @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  materials          StudyMaterial[]
+  questions          Question[]
+  studyTasks         StudyTask[]
+  pastPaperQuestions PastPaperQuestion[]
+  questionPatterns   QuestionPattern[]
+  tutorConversations TutorConversation[]
+
+  @@index([unitId])
+}
+
+model StudyMaterial {
+  id            String    @id @default(uuid())
+  userId        String
+  subjectId     String
+  topicId       String?
+  filename      String
+  fileType      String
+  extractedText String
+  summary       String?
+  createdAt     DateTime  @default(now())
+
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject       Subject   @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  topic         Topic?    @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  questions     Question[]
+
+  @@index([userId])
+  @@index([subjectId])
+  @@index([topicId])
+}
+
+model PastPaper {
+  id               String               @id @default(uuid())
+  userId           String
+  subjectId        String
+  title            String
+  examYear         String?
+  examDate         DateTime?
+  filename         String
+  extractedText    String
+  processingStatus String               @default("completed") // pending, completed, failed
+  createdAt        DateTime             @default(now())
+
+  user             User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject          Subject              @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  questions        PastPaperQuestion[]
+
+  @@index([userId])
+  @@index([subjectId])
+}
+
+model PastPaperQuestion {
+  id                 String          @id @default(uuid())
+  pastPaperId        String
+  questionText       String
+  questionType       String          @default("descriptive") // descriptive, mcq, problem, short
+  marks              Int             @default(5)
+  unitId             String?
+  topicId            String?
+  difficulty         String          @default("medium") // easy, medium, hard
+  normalizedQuestion String?
+  createdAt          DateTime        @default(now())
+
+  pastPaper          PastPaper       @relation(fields: [pastPaperId], references: [id], onDelete: Cascade)
+  topic              Topic?          @relation(fields: [topicId], references: [id], onDelete: SetNull)
+
+  @@index([pastPaperId])
+  @@index([topicId])
+}
+
+model QuestionPattern {
+  id            String      @id @default(uuid())
+  subjectId     String
+  topicId       String?
+  patternType   String      @default("repeated") // repeated, similar, frequent_concept
+  description   String
+  frequency     Int         @default(1)
+  yearsAppeared String      // JSON array of strings e.g. ["2022", "2024", "2025"]
+  evidence      String
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  subject       Subject     @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  topic         Topic?      @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  questions     Question[]
+
+  @@index([subjectId])
+  @@index([topicId])
+}
+
+model Question {
+  id               String           @id @default(uuid())
+  subjectId        String
+  topicId          String
+  sourceMaterialId String?
+  sourcePatternId  String?
+  questionText     String
+  type             String           @default("mcq") // mcq, true_false, short_answer
+  difficulty       String           @default("medium") // easy, medium, hard
+  options          String           // JSON array of strings
+  correctAnswer    String
+  explanation      String
+  createdAt        DateTime         @default(now())
+
+  subject          Subject          @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  topic            Topic            @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  sourceMaterial   StudyMaterial?   @relation(fields: [sourceMaterialId], references: [id], onDelete: SetNull)
+  sourcePattern    QuestionPattern? @relation(fields: [sourcePatternId], references: [id], onDelete: SetNull)
+  quizQuestions    QuizQuestion[]
+  answers          Answer[]
+
+  @@index([subjectId])
+  @@index([topicId])
+  @@index([sourcePatternId])
+}
+
+model Quiz {
+  id          String         @id @default(uuid())
+  userId      String
+  subjectId   String
+  title       String
+  createdAt   DateTime       @default(now())
+
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject     Subject        @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  questions   QuizQuestion[]
+  attempts    QuizAttempt[]
+
+  @@index([userId])
+  @@index([subjectId])
+}
+
+model QuizQuestion {
+  id         String    @id @default(uuid())
+  quizId     String
+  questionId String
+  order      Int       @default(1)
+
+  quiz       Quiz      @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  question   Question  @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([quizId, questionId])
+  @@index([quizId])
+}
+
+model QuizAttempt {
+  id             String    @id @default(uuid())
+  userId         String
+  quizId         String
+  score          Int       @default(0)
+  totalQuestions Int       @default(0)
+  startedAt      DateTime  @default(now())
+  completedAt    DateTime?
+
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quiz           Quiz      @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  answers        Answer[]
+
+  @@index([userId])
+  @@index([quizId])
+}
+
+model Answer {
+  id             String      @id @default(uuid())
+  attemptId      String
+  questionId     String
+  selectedAnswer String
+  isCorrect      Boolean
+  timeTaken      Int?        // in seconds
+  createdAt      DateTime    @default(now())
+
+  attempt        QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question       Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId])
+  @@index([questionId])
+}
+
+model StudyPlan {
+  id                   String      @id @default(uuid())
+  userId               String
+  subjectId            String
+  examDate             DateTime?
+  availableHoursPerDay Float       @default(2.0)
+  preferredDays        String      @default("Mon,Tue,Wed,Thu,Fri,Sat,Sun")
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+
+  user                 User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject              Subject     @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  tasks                StudyTask[]
+
+  @@index([userId])
+  @@index([subjectId])
+}
+
+model StudyTask {
+  id          String    @id @default(uuid())
+  studyPlanId String
+  topicId     String
+  title       String
+  date        DateTime
+  duration    Int       @default(30) // in minutes
+  taskType    String    @default("practice") // learn, revise, practice, mock_test, past_paper_practice
+  priority    String    @default("medium") // high, medium, low
+  status      String    @default("pending") // pending, completed, skipped
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  studyPlan   StudyPlan @relation(fields: [studyPlanId], references: [id], onDelete: Cascade)
+  topic       Topic     @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@index([studyPlanId])
+  @@index([topicId])
+}
+
+model TutorConversation {
+  id        String         @id @default(uuid())
+  userId    String
+  title     String         @default("New Conversation")
+  subjectId String?
+  topicId   String?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject   Subject?       @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  topic     Topic?         @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  messages  TutorMessage[]
+
+  @@index([userId])
+  @@index([subjectId])
+  @@index([topicId])
+}
+
+model TutorMessage {
+  id                   String            @id @default(uuid())
+  conversationId       String
+  role                 String            // user, assistant, system
+  content              String
+  isGroundedInMaterial Boolean           @default(false)
+  citedSources         String?           // JSON array or string
+  keyTakeaways         String?           // JSON array or string
+  followUpQuestions    String?           // JSON array or string
+  createdAt            DateTime          @default(now())
+
+  conversation         TutorConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+}
