@@ -170,30 +170,23 @@ export interface ExamTrendsAnalysisResponse {
   }[];
 }
 
-// Helper to make Gemini API calls
-async function callGemini(prompt: string, apiKey: string): Promise<string> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.3,
-        responseMimeType: "application/json",
-      },
-    }),
+// Helper to make AI calls via centralized Gemini primary router
+async function callGemini(prompt: string, apiKey?: string): Promise<string> {
+  const { callAvailableLLM } = await import("@/lib/ai/provider");
+  const res = await callAvailableLLM({
+    prompt,
+    jsonMode: true,
+    temperature: 0.3,
+    geminiApiKey: apiKey,
   });
+  return res.text;
+}
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Gemini API error (${response.status}): ${errorText}`);
-  }
-
-  const data = await response.json();
-  const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) throw new Error("Empty response from Gemini API");
-  return text;
+function hasExternalAIConfig(apiKey?: string): boolean {
+  return Boolean(
+    (apiKey && apiKey.trim()) ||
+      (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim())
+  );
 }
 
 // Clean JSON response from potential markdown wrapping
@@ -216,94 +209,53 @@ function sanitizeJsonString(str: string): string {
  * Strict document-grounded extraction. Never invents fake units or dummy data.
  */
 export async function parseSyllabusDocument(rawText: string, apiKey?: string): Promise<ExtractedSyllabus> {
-  const key = apiKey || process.env.GEMINI_API_KEY;
+  const { analyzeAcademicDocument } = await import("@/lib/documents/analyzer");
+  const analyzed = await analyzeAcademicDocument({
+    rawText,
+    geminiApiKey: apiKey,
+  });
 
-  if (key && rawText.length > 30) {
-    try {
-      const prompt = `You are a Universal Academic Syllabus Extraction Engine for an educational platform.
-Analyze ONLY the supplied syllabus document text. Extract a strict, source-grounded curriculum hierarchy.
-
-The system supports ANY academic field, subject, course, department, degree, or educational discipline worldwide, including but not limited to:
-- Computer Science, IT, AI & Data Science
-- Mechanical, Civil, Electrical, Electronics, Chemical, Aerospace Engineering
-- Medicine (MBBS), Nursing, Pharmacy, Dental, Health Sciences, Pathology, Anatomy, Physiology
-- Commerce, Accounting, Finance, Taxation, Auditing, Banking
-- Business Administration, Management (MBA), Marketing, Human Resources, Strategy
-- Law, Constitutional Law, Criminal Law, Corporate Law, Jurisprudence
-- Mathematics, Statistics, Physics, Chemistry, Biology, Biotechnology
-- English, Literature, Linguistics, Languages
-- History, Geography, Political Science, Psychology, Sociology, Philosophy
-- Agriculture, Architecture, Hotel Management, Education, Fine Arts, and all vocational or technical subjects.
-
-CRITICAL EXTRACTION RULES:
-1. STRICT SOURCE OF TRUTH: Extract ONLY information explicitly present in the document. NEVER invent, hallucinate, or extrapolate subjects, units, modules, chapters, or topics. Do NOT use outside knowledge to add missing content.
-2. UNIVERSAL STRUCTURE & TERMINOLOGY:
-   - Preserve the document's authentic structure and hierarchy:
-     Subject -> Section (Unit / Module / Chapter / Part / Section / Practical / Lab) -> Topic -> Subtopics.
-   - If the document uses "Modules", call them modules. If it uses "Chapters", call them chapters. If it uses "Units", call them units. If it uses "Sections", "Parts", or "Practicals", preserve that exact terminology in the section name.
-   - If a subject has a direct list of topics without explicit unit/module headings, group them under a section named "Course Curriculum".
-3. MULTIPLE SUBJECT EXTRACTION:
-   - If the document covers multiple distinct subjects or courses (e.g. an entire semester, academic year, or department syllabus with multiple courses), extract EVERY subject separately into the "subjects" array. Never stop after the first subject. Never mix topics between subjects.
-4. METADATA:
-   - Extract subject name, code, programme, department, degree, semester, academicYear, credits, description, objectives, outcomes, and prerequisites when available.
-   - All optional metadata must be set to null (or [] for arrays) if not explicitly present. Do NOT guess or hallucinate codes, credits, or years.
-   - Never reject a syllabus because metadata is missing.
-5. Return ONLY valid, RFC 8259 compliant JSON matching this exact schema:
-{
-  "programme": "e.g. Bachelor of Commerce (or null)",
-  "department": "e.g. Faculty of Law (or null)",
-  "semester": "e.g. Semester 3 (or null)",
-  "academicYear": "e.g. 2024-2025 (or null)",
-  "subjects": [
-    {
-      "name": "Exact subject/course title from document",
-      "code": "Course code (e.g. COM301) or null",
-      "programme": "Programme name or null",
-      "department": "Department name or null",
-      "degree": "Degree name or null",
-      "semester": "Semester string or null",
-      "academicYear": "Academic year or null",
-      "credits": 4,
-      "description": "Brief course description or null",
-      "objectives": ["Objective 1"],
-      "outcomes": ["Outcome 1"],
-      "prerequisites": ["Prerequisite 1"],
-      "sections": [
-        {
-          "name": "Actual section heading verbatim (e.g. Module 1: Accounting for Share Capital, Chapter 3: Fluid Mechanics, Unit I: Anatomy of Thorax)",
-          "type": "unit",
-          "order": 1,
-          "topics": [
-            {
-              "name": "Exact topic title as written in document",
-              "subtopics": ["Subtopic 1", "Subtopic 2"],
-              "description": null
-            }
-          ]
-        }
-      ]
-    }
-  ]
-}
-
-Document Text:
-${rawText.slice(0, 60000)}
-`;
-
-      const responseText = await callGemini(prompt, key);
-      const parsed = JSON.parse(sanitizeJsonString(responseText));
-      const validated = validateAndSanitizeSyllabus(parsed);
-      if (validated.subjects.length > 0 && validated.subjects.some((s) => s.sections.length > 0)) {
-        return validated;
-      }
-    } catch (err) {
-      console.warn("AI syllabus parsing failed, falling back to strict document-grounded heuristic extractor:", err);
-    }
-  }
-
-  // Purely document-grounded deterministic extraction without hallucination
-  const fallbackResult = extractSyllabusFromTextDeterministically(rawText);
-  return validateAndSanitizeSyllabus(fallbackResult);
+  return {
+    programme: analyzed.programme || null,
+    department: analyzed.department || null,
+    semester: analyzed.semester || null,
+    academicYear: analyzed.academicYear || null,
+    subjects: analyzed.subjects.map((sub) => ({
+      name: sub.name,
+      code: sub.code || null,
+      programme: sub.programme || null,
+      department: sub.department || null,
+      degree: sub.degree || null,
+      semester: sub.semester || null,
+      academicYear: sub.academicYear || null,
+      credits: sub.credits ?? null,
+      duration: sub.duration || null,
+      description: sub.description || null,
+      objectives: sub.objectives || [],
+      outcomes: sub.outcomes || [],
+      prerequisites: sub.prerequisites || [],
+      sections: sub.sections.map((sec) => ({
+        name: sec.name,
+        type: sec.type || "unit",
+        order: sec.order,
+        topics: sec.topics.map((t) => ({
+          name: t.name,
+          subtopics: t.subtopics || [],
+          description: t.description || null,
+        })),
+      })),
+      units: sub.sections.map((sec) => ({
+        name: sec.name,
+        type: sec.type || "unit",
+        order: sec.order,
+        topics: sec.topics.map((t) => ({
+          name: t.name,
+          subtopics: t.subtopics || [],
+          description: t.description || null,
+        })),
+      })),
+    })),
+  };
 }
 
 /**
@@ -343,9 +295,8 @@ export async function generateQuestions(params: {
   apiKey?: string;
 }): Promise<GeneratedQuestion[]> {
   const { topic, subjectName = "General", materialContext = "", difficulty = "medium", count = 5, questionType = "mcq", apiKey } = params;
-  const key = apiKey || process.env.GEMINI_API_KEY;
 
-  if (key) {
+  if (hasExternalAIConfig(apiKey)) {
     try {
       const prompt = `You are an exam question designer for EdTech platforms.
 Topic: "${topic}" of Subject: "${subjectName}".
@@ -368,7 +319,7 @@ Return ONLY a valid JSON array of objects with schema:
   }
 ]
 `;
-      const responseText = await callGemini(prompt, key);
+      const responseText = await callGemini(prompt, apiKey);
       const parsed = JSON.parse(sanitizeJsonString(responseText));
       if (Array.isArray(parsed) && parsed.length > 0) {
         return parsed.map((q) => ({
@@ -400,18 +351,17 @@ export async function explainConcept(params: {
   apiKey?: string;
 }): Promise<TutorExplanationResponse> {
   const { query, topic = "General", materialSnippets = [], chatHistory = [], apiKey } = params;
-  const key = apiKey || process.env.GEMINI_API_KEY;
 
   const hasMaterials = materialSnippets.length > 0 && materialSnippets.some((s) => s.trim().length > 20);
 
-  if (key) {
+  if (hasExternalAIConfig(apiKey)) {
     try {
       const historyText = chatHistory
         .slice(-4)
         .map((m) => `${m.role === "user" ? "Student" : "Tutor"}: ${m.content}`)
         .join("\n");
 
-      const prompt = `You are "PrepAI Tutor", an encouraging, pedagogically sound AI exam preparation tutor.
+      const prompt = `You are "Achievex Tutor", an encouraging, pedagogically sound AI exam preparation tutor.
 Student Question: "${query}"
 Context Topic: "${topic}"
 ${hasMaterials ? `Student's Uploaded Notes/Materials:\n${materialSnippets.join("\n---\n").slice(0, 5000)}` : "No uploaded materials attached for this query."}
@@ -435,7 +385,7 @@ Return ONLY a valid JSON object matching:
   "followUpQuestions": ["Follow up question 1?", "Follow up question 2?"]
 }
 `;
-      const responseText = await callGemini(prompt, key);
+      const responseText = await callGemini(prompt, apiKey);
       const parsed = JSON.parse(sanitizeJsonString(responseText));
       if (parsed.answer) {
         return {
@@ -470,13 +420,12 @@ export async function generateStudyPlan(params: {
   apiKey?: string;
 }): Promise<AdaptivePlanResponse> {
   const { subjectName, examDate, dailyHours, weakTopics, goodTopics, allTopics, apiKey } = params;
-  const key = apiKey || process.env.GEMINI_API_KEY;
 
   const daysRemaining = examDate
     ? Math.max(1, Math.ceil((new Date(examDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24)))
     : 14;
 
-  if (key) {
+  if (hasExternalAIConfig(apiKey)) {
     try {
       const prompt = `You are an adaptive educational scheduler.
 Subject: "${subjectName}".
@@ -508,7 +457,7 @@ Return ONLY a valid JSON object matching:
   ]
 }
 `;
-      const responseText = await callGemini(prompt, key);
+      const responseText = await callGemini(prompt, apiKey);
       const parsed = JSON.parse(sanitizeJsonString(responseText));
       if (parsed.tasks && Array.isArray(parsed.tasks)) {
         return parsed;
@@ -533,9 +482,8 @@ export async function analyzePastPaper(params: {
   apiKey?: string;
 }): Promise<AnalyzedPastPaperResponse> {
   const { rawText, subjectName = "Course Paper", filename = "ExamPaper.pdf", availableTopics = [], apiKey } = params;
-  const key = apiKey || process.env.GEMINI_API_KEY;
 
-  if (key && rawText.length > 50) {
+  if (hasExternalAIConfig(apiKey) && rawText.length > 50) {
     try {
       const prompt = `You are an expert exam question paper analyzer for university and competitive exams.
 Subject: "${subjectName}". Filename: "${filename}".
@@ -571,7 +519,7 @@ Return ONLY a valid JSON object matching:
 Exam Paper Text:
 ${rawText.slice(0, 12000)}
 `;
-      const responseText = await callGemini(prompt, key);
+      const responseText = await callGemini(prompt, apiKey);
       const parsed = JSON.parse(sanitizeJsonString(responseText));
       if (parsed.questions && Array.isArray(parsed.questions) && parsed.questions.length > 0) {
         return parsed;
@@ -638,9 +586,8 @@ export async function generateHistoricalPatternQuiz(params: {
     questionType = "mcq",
     apiKey,
   } = params;
-  const key = apiKey || process.env.GEMINI_API_KEY;
 
-  if (key) {
+  if (hasExternalAIConfig(apiKey)) {
     try {
       const prompt = `You are an expert exam question designer creating targeted practice questions.
 Subject: "${subjectName}".
@@ -665,7 +612,7 @@ Return ONLY a valid JSON array of objects:
   }
 ]
 `;
-      const responseText = await callGemini(prompt, key);
+      const responseText = await callGemini(prompt, apiKey);
       const parsed = JSON.parse(sanitizeJsonString(responseText));
       if (Array.isArray(parsed) && parsed.length > 0) {
         return parsed.map((q) => ({
@@ -1474,14 +1421,14 @@ When examiners test you on this topic, look for:
 ${
   isGrounded
     ? `> **Grounded Note from your uploaded materials:**\n> Referenced directly from your study notes for *${topic}*.`
-    : `> ℹ️ *Note: This explanation is derived from the PrepAI knowledge base, as specific uploaded notes were not attached for this topic.*`
+    : `> ℹ️ *Note: This explanation is derived from the Achievex knowledge base, as specific uploaded notes were not attached for this topic.*`
 }
 `;
 
   return {
     answer,
     isGroundedInMaterial: isGrounded,
-    citedSources: isGrounded ? ["Uploaded Study Notes"] : ["PrepAI Core Computer Science Syllabus"],
+    citedSources: isGrounded ? ["Uploaded Study Notes"] : ["Achievex General Academic Knowledge Base"],
     keyTakeaways: [
       `Always identify the primary key or base invariant before decomposing problems in ${topic}.`,
       `Verify both necessary and sufficient conditions to eliminate edge-case errors.`,
@@ -1505,8 +1452,9 @@ function fallbackGenerateStudyPlan(
   const tasks: StudyTaskGenerated[] = [];
 
   const topWeak = weakTopics[0]?.name || allTopics[0] || "Core Concepts";
+  const topWeakLabel = weakTopics[0] ? `Current Accuracy: ${weakTopics[0].accuracy}%` : "Foundational Focus";
   tasks.push({
-    title: `Deep Review: ${topWeak} (Current Accuracy: ${weakTopics[0]?.accuracy ?? 45}%)`,
+    title: `Deep Review: ${topWeak} (${topWeakLabel})`,
     topicName: topWeak,
     duration: Math.round(dailyHours * 30),
     taskType: "learn",
@@ -1561,7 +1509,9 @@ function fallbackGenerateStudyPlan(
 
   return {
     summary: `Targeted 7-day adaptive plan tailored for ${daysRemaining} days remaining until exam. Balances student weak areas with historical examination patterns.`,
-    adaptationReason: `Your lowest accuracy topic is "${topWeak}". Because it also carries high historical exam priority, study capacity is concentrated here.`,
+    adaptationReason: weakTopics[0]
+      ? `Your lowest accuracy topic is "${topWeak}" (${weakTopics[0].accuracy}%). Study capacity is concentrated here to address gaps.`
+      : `Balanced schedule prioritizing foundational coverage across "${topWeak}" and core curriculum topics ahead of your exam.`,
     tasks,
   };
 }
@@ -1738,23 +1688,26 @@ function fallbackIdentifyQuestionPatterns(
 
   // 4. Evidence-based priority analysis (combining historical frequency + student accuracy)
   const evidenceBasedPriorities = frequentlyTestedTopics.map((ft) => {
-    const acc = studentAccuracyByTopic[ft.topicName] ?? 50;
+    const hasQuizData = studentAccuracyByTopic[ft.topicName] !== undefined;
+    const acc = hasQuizData ? studentAccuracyByTopic[ft.topicName] : 0;
     let priority: "High" | "Medium" | "Low" = ft.frequencyTier;
 
     // Personalization adjustment:
-    // If student has 90%+ accuracy, lower priority even if historically frequent!
-    if (acc >= 85 && priority === "High") {
+    // If student has 85%+ accuracy, lower priority even if historically frequent!
+    if (hasQuizData && acc >= 85 && priority === "High") {
       priority = "Medium";
     }
     // If student has <50% accuracy on a medium/high frequency topic, boost priority!
-    if (acc < 50 && (ft.frequencyTier === "High" || ft.frequencyTier === "Medium")) {
+    if (hasQuizData && acc < 50 && (ft.frequencyTier === "High" || ft.frequencyTier === "Medium")) {
       priority = "High";
     }
 
     return {
       topicName: ft.topicName,
       historicalPriority: priority,
-      evidence: `Appeared in ${ft.papersAppeared} uploaded exam papers across years (${Array.from(topicStats[ft.topicName]?.years || []).join(", ")}). Current student accuracy: ${acc}%.`,
+      evidence: `Appeared in ${ft.papersAppeared} uploaded exam papers across years (${Array.from(topicStats[ft.topicName]?.years || []).join(", ")}). ${
+        hasQuizData ? `Current student accuracy: ${acc}%.` : "No quiz attempts recorded for this topic yet."
+      }`,
       recommendation:
         priority === "High"
           ? `High revision priority: Practice past-paper patterns and clear misconceptions before exam.`
@@ -1780,17 +1733,24 @@ function fallbackIdentifyQuestionPatterns(
     };
   });
 
+  const totalPaperMarks = Math.max(1, allPaperQuestions.reduce((sum, q) => sum + q.marks, 0));
+  const unitMarksMap: Record<string, number> = {};
+  for (const q of allPaperQuestions) {
+    const uName = q.unitName || q.topicName || "General";
+    unitMarksMap[uName] = (unitMarksMap[uName] || 0) + q.marks;
+  }
+
   return {
     subjectName,
     totalPapersAnalyzed: totalPapers,
     repeatedQuestions,
     similarPatterns,
     frequentlyTestedTopics,
-    unitMarksDistribution: [
-      { unitName: "Unit 1: Fundamentals", totalMarks: 25, percentage: 25 },
-      { unitName: "Unit 2: Core Concepts", totalMarks: 40, percentage: 40 },
-      { unitName: "Unit 3: Advanced Applications", totalMarks: 35, percentage: 35 },
-    ],
+    unitMarksDistribution: Object.entries(unitMarksMap).map(([unitName, totalMarks]) => ({
+      unitName,
+      totalMarks,
+      percentage: Math.round((totalMarks / totalPaperMarks) * 100),
+    })),
     marksAnalysis: {
       shortQuestionsCount: allPaperQuestions.filter((q) => q.marks <= 3).length,
       mediumQuestionsCount: allPaperQuestions.filter((q) => q.marks > 3 && q.marks < 10).length,

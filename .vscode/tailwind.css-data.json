@@ -1,0 +1,65 @@
+{
+  "version": 1.1,
+  "atDirectives": [
+    {
+      "name": "@theme",
+      "description": "Tailwind CSS v4 directive to define theme variables and design tokens directly in CSS.",
+      "references": [
+        {
+          "name": "Tailwind CSS v4 Theme Variables",
+          "url": "https://tailwindcss.com/docs/theme"
+        }
+      ]
+    },
+    {
+      "name": "@custom-variant",
+      "description": "Tailwind CSS v4 directive to register a custom selector variant such as dark mode.",
+      "references": [
+        {
+          "name": "Tailwind CSS v4 Custom Variants",
+          "url": "https://tailwindcss.com/docs/adding-custom-styles#adding-custom-variants"
+        }
+      ]
+    },
+    {
+      "name": "@utility",
+      "description": "Tailwind CSS v4 directive to register a custom utility class.",
+      "references": [
+        {
+          "name": "Tailwind CSS v4 Custom Utilities",
+          "url": "https://tailwindcss.com/docs/adding-custom-styles#custom-utilities"
+        }
+      ]
+    },
+    {
+      "name": "@variant",
+      "description": "Tailwind CSS v4 directive to apply a Tailwind variant inside custom CSS rules."
+    },
+    {
+      "name": "@source",
+      "description": "Tailwind CSS v4 directive to specify explicit source paths for class scanning.",
+      "references": [
+        {
+          "name": "Tailwind CSS v4 Content Detection",
+          "url": "https://tailwindcss.com/docs/detecting-classes-in-source-files"
+        }
+      ]
+    },
+    {
+      "name": "@reference",
+      "description": "Tailwind CSS v4 directive to import theme and utility definitions as reference without emitting duplicate CSS."
+    },
+    {
+      "name": "@plugin",
+      "description": "Tailwind CSS v4 directive to register a JavaScript plugin in CSS."
+    },
+    {
+      "name": "@config",
+      "description": "Tailwind CSS v4 directive to load a legacy Tailwind configuration file."
+    },
+    {
+      "name": "@apply",
+      "description": "Tailwind CSS directive to inline existing utility classes into custom CSS."
+    }
+  ]
+}

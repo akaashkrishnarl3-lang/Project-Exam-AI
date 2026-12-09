@@ -1,11 +1,31 @@
 import type { Metadata } from "next";
+import { Inter } from "next/font/google";
 import "./globals.css";
+import { ThemeProvider } from "@/components/ThemeProvider";
+
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
-  title: "PrepAI | AI-Powered Personalized Exam Preparation Platform",
+  title: "Achievex | AI-Powered Personalized Exam Preparation",
   description:
-    "Adaptive EdTech platform that analyzes your syllabus, study materials, and quiz performance to pinpoint weak areas, generate personalized questions, and continuously adapt your study plan.",
+    "Achievex is an AI-powered learning platform that analyzes your syllabus, generates personalized practice questions, identifies weak topics, and builds adaptive study plans.",
 };
+
+const themeInitScript = `
+(function() {
+  try {
+    var raw = localStorage.getItem('achievex-theme') || localStorage.getItem('prepai-theme');
+    var pref = (raw === 'light' || raw === 'dark' || raw === 'system') ? raw : 'dark';
+    var isDark = pref === 'dark' || (pref === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.classList.toggle('dark', !!isDark);
+    document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+  } catch (e) {}
+})();
+`;
 
 export default function RootLayout({
   children,
@@ -13,9 +33,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="dark h-full antialiased">
-      <body className="min-h-full flex flex-col bg-[#090d16] text-slate-100 selection:bg-indigo-500 selection:text-white">
-        {children}
+    <html lang="en" className={`${inter.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="min-h-full flex flex-col bg-app text-ink selection:bg-brand selection:text-white">
+        <ThemeProvider>{children}</ThemeProvider>
       </body>
     </html>
   );

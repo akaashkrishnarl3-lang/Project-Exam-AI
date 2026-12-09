@@ -1,50 +1,62 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import {
-  Menu,
-  LogOut,
-  Sparkles,
-  Zap,
-  RefreshCw,
-  CheckCircle2,
-} from "lucide-react";
+import { useState, useRef, useEffect } from "react";
+import Link from "next/link";
+import { useRouter, usePathname } from "next/navigation";
+import { Menu, LogOut, Zap, ChevronDown, User as UserIcon } from "lucide-react";
+import ThemeToggle from "./ThemeToggle";
 
 interface HeaderProps {
   onMenuToggle?: () => void;
   userName?: string;
   userEmail?: string;
+  avatarUrl?: string | null;
 }
+
+const ROUTE_TITLES: { prefix: string; title: string }[] = [
+  { prefix: "/dashboard", title: "Dashboard" },
+  { prefix: "/subjects", title: "Academic Structure & Syllabus" },
+  { prefix: "/syllabus", title: "Academic Structure & Syllabus" },
+  { prefix: "/materials", title: "Study Materials" },
+  { prefix: "/past-papers/trends", title: "Exam Trends" },
+  { prefix: "/past-papers/practice", title: "Pattern Practice" },
+  { prefix: "/past-papers", title: "Past Papers" },
+  { prefix: "/quiz/generate", title: "Quiz Generator" },
+  { prefix: "/quiz", title: "Assessment" },
+  { prefix: "/study-plan", title: "Study Plan" },
+  { prefix: "/mistakes", title: "Mistake Review" },
+  { prefix: "/analytics", title: "Analytics" },
+  { prefix: "/tutor", title: "AI Tutor" },
+  { prefix: "/profile", title: "Profile & Settings" },
+];
 
 export default function Header({
   onMenuToggle,
-  userName = "Student",
-  userEmail = "student@prepai.edu",
+  userName = "",
+  userEmail = "",
+  avatarUrl = null,
 }: HeaderProps) {
   const router = useRouter();
-  const [seeding, setSeeding] = useState(false);
-  const [seedSuccess, setSeedSuccess] = useState(false);
+  const pathname = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
-  const handleSeedDemo = async () => {
-    setSeeding(true);
-    setSeedSuccess(false);
-    try {
-      const res = await fetch("/api/demo/seed", { method: "POST" });
-      if (res.ok) {
-        setSeedSuccess(true);
-        setTimeout(() => {
-          setSeedSuccess(false);
-          router.refresh();
-          window.location.href = "/dashboard";
-        }, 800);
+  useEffect(() => {
+    const onClickOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
       }
-    } catch (err) {
-      console.error("Demo seed error:", err);
-    } finally {
-      setSeeding(false);
-    }
-  };
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onClickOutside);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onClickOutside);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, []);
 
   const handleLogout = async () => {
     try {
@@ -56,72 +68,104 @@ export default function Header({
     }
   };
 
+  const currentSection =
+    ROUTE_TITLES.find((r) => pathname === r.prefix || pathname.startsWith(`${r.prefix}/`))
+      ?.title || "Workspace";
+
   return (
-    <header className="h-16 px-4 md:px-8 border-b border-slate-800/80 bg-[#090d16]/90 backdrop-blur-md flex items-center justify-between sticky top-0 z-30">
-      {/* Left: Mobile Toggle & Status */}
-      <div className="flex items-center gap-3">
+    <header className="h-16 px-4 md:px-6 border-b border-line bg-surface/95 backdrop-blur-xs flex items-center justify-between sticky top-0 z-30 flex-shrink-0">
+      {/* Left: Mobile Menu Toggle & Section Title */}
+      <div className="flex items-center gap-3 min-w-0">
         <button
+          type="button"
           onClick={onMenuToggle}
-          className="md:hidden p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/60 focus:outline-none"
-          aria-label="Toggle Navigation Menu"
+          className="md:hidden p-2 rounded-lg text-ink-muted hover:text-ink hover:bg-surface-secondary focus-ring cursor-pointer"
+          aria-label="Open navigation menu"
         >
           <Menu className="w-5 h-5" />
         </button>
 
-        <div className="flex items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="hidden sm:inline text-xs font-medium text-slate-400">
-            PrepAI Engine Online
-          </span>
-        </div>
+        <span className="text-sm font-semibold text-ink truncate">{currentSection}</span>
       </div>
 
-      {/* Right: Quick Actions & Profile */}
-      <div className="flex items-center gap-2.5 sm:gap-4">
-        {/* Quick Demo Re-seed Button */}
-        <button
-          onClick={handleSeedDemo}
-          disabled={seeding}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 transition-all cursor-pointer disabled:opacity-50"
-          title="Seed realistic sample data (Data Structures, DBMS Normalization, Quiz History)"
-        >
-          {seeding ? (
-            <RefreshCw className="w-3.5 h-3.5 animate-spin text-indigo-400" />
-          ) : seedSuccess ? (
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-          ) : (
-            <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-          )}
-          <span>{seedSuccess ? "Data Loaded!" : "Load Demo Data"}</span>
-        </button>
+      {/* Right: Theme Switcher, Quick Quiz & User Profile Menu */}
+      <div className="flex items-center gap-2.5 sm:gap-3">
+        <ThemeToggle compact />
 
-        {/* Quick Quiz CTA */}
         <button
+          type="button"
           onClick={() => router.push("/quiz/generate")}
-          className="hidden md:flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white shadow-md shadow-indigo-600/20 transition-all cursor-pointer"
+          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium achievex-gradient achievex-gradient-hover text-white transition-all cursor-pointer focus-ring"
         >
-          <Zap className="w-3.5 h-3.5 fill-current" />
-          <span>Quick Quiz</span>
+          <Zap className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>New Quiz</span>
         </button>
 
-        {/* User Info & Logout */}
-        <div className="flex items-center gap-3 pl-2 sm:pl-3 border-l border-slate-800">
-          <div className="hidden sm:flex flex-col text-right">
-            <span className="text-xs font-semibold text-slate-200">{userName}</span>
-            <span className="text-[10px] text-slate-500 truncate max-w-[120px]">{userEmail}</span>
-          </div>
-
-          <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center text-xs font-bold text-white shadow-sm ring-1 ring-white/10">
-            {userName.charAt(0).toUpperCase()}
-          </div>
-
+        {/* User Profile Dropdown */}
+        <div className="relative pl-2 border-l border-line" ref={menuRef}>
           <button
-            onClick={handleLogout}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
-            title="Log Out"
+            type="button"
+            onClick={() => setMenuOpen((prev) => !prev)}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            aria-label="Account menu"
+            className="flex items-center gap-2 p-1 rounded-lg hover:bg-surface-secondary transition-colors cursor-pointer focus-ring"
           >
-            <LogOut className="w-4 h-4" />
+            {avatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={avatarUrl}
+                alt={userName ? `${userName} profile photo` : "User profile photo"}
+                referrerPolicy="no-referrer"
+                className="w-7 h-7 rounded-full object-cover border border-line"
+              />
+            ) : (
+              <div className="w-7 h-7 rounded-full bg-brand-soft text-brand border border-brand/25 flex items-center justify-center text-xs font-semibold">
+                {userName ? userName.charAt(0).toUpperCase() : "S"}
+              </div>
+            )}
+
+            {userName && (
+              <span className="hidden lg:inline text-xs font-medium text-ink max-w-[120px] truncate">
+                {userName}
+              </span>
+            )}
+            <ChevronDown className="w-3.5 h-3.5 text-ink-muted hidden sm:block" />
           </button>
+
+          {menuOpen && (
+            <div
+              role="menu"
+              className="absolute right-0 mt-2 w-56 surface-card p-1.5 shadow-lg z-50"
+            >
+              {(userName || userEmail) && (
+                <div className="px-3 py-2 border-b border-line mb-1">
+                  {userName && <p className="text-xs font-semibold text-ink truncate">{userName}</p>}
+                  {userEmail && <p className="text-[11px] text-ink-muted truncate">{userEmail}</p>}
+                </div>
+              )}
+
+              <Link
+                href="/profile"
+                role="menuitem"
+                onClick={() => setMenuOpen(false)}
+                className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-ink hover:bg-surface-secondary transition-colors"
+              >
+                <UserIcon className="w-3.5 h-3.5 text-ink-muted" />
+                <span>Profile &amp; Settings</span>
+              </Link>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={handleLogout}
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-danger hover:bg-danger-soft transition-colors cursor-pointer text-left"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Log Out</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </header>

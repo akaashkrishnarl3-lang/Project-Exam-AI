@@ -4,21 +4,29 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import DashboardLayout from "@/components/DashboardLayout";
 import {
-  FileText,
-  Upload,
-  Sparkles,
-  CheckCircle2,
-  Trash2,
-  Plus,
   ArrowRight,
-  TrendingUp,
-  History,
-  AlertCircle,
+  CheckCircle2,
+  FileText,
   HelpCircle,
-  Clock,
-  Layers,
-  Award,
+  History,
+  Plus,
+  Sparkles,
+  Trash2,
+  TrendingUp,
+  Upload,
 } from "lucide-react";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Input,
+  PageHeader,
+  Select,
+  Skeleton,
+  Textarea,
+} from "@/components/ui/primitives";
 
 interface Subject {
   id: string;
@@ -68,7 +76,6 @@ export default function PastPapersPage() {
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>("");
   const [loading, setLoading] = useState(true);
 
-  // Upload state
   const [examYear, setExamYear] = useState<string>("2024");
   const [paperTitle, setPaperTitle] = useState<string>("");
   const [file, setFile] = useState<File | null>(null);
@@ -79,12 +86,10 @@ export default function PastPapersPage() {
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // Confirmation state
   const [stagedPaper, setStagedPaper] = useState<StagedPaper | null>(null);
   const [confirming, setConfirming] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Load initial data
   const fetchData = useCallback(async () => {
     try {
       const [subjRes, papersRes] = await Promise.all([
@@ -100,8 +105,8 @@ export default function PastPapersPage() {
           ? subjsData.subjects
           : [];
         setSubjects(subjsList);
-        if (subjsList.length > 0 && !selectedSubjectId) {
-          setSelectedSubjectId(subjsList[0].id);
+        if (subjsList.length > 0) {
+          setSelectedSubjectId((prev) => prev || subjsList[0].id);
         }
       }
 
@@ -114,13 +119,46 @@ export default function PastPapersPage() {
     } finally {
       setLoading(false);
     }
-  }, [selectedSubjectId]);
+  }, []);
 
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    let cancelled = false;
+    async function load() {
+      try {
+        const [subjRes, papersRes] = await Promise.all([
+          fetch("/api/subjects"),
+          fetch("/api/past-papers"),
+        ]);
 
-  // All topics for currently selected subject
+        if (!cancelled && subjRes.ok) {
+          const subjsData = await subjRes.json();
+          const subjsList: Subject[] = Array.isArray(subjsData)
+            ? subjsData
+            : Array.isArray(subjsData?.subjects)
+            ? subjsData.subjects
+            : [];
+          setSubjects(subjsList);
+          if (subjsList.length > 0) {
+            setSelectedSubjectId((prev) => prev || subjsList[0].id);
+          }
+        }
+
+        if (!cancelled && papersRes.ok) {
+          const data = await papersRes.json();
+          setPapers(data.papers || []);
+        }
+      } catch (err) {
+        console.error("Failed to load past papers data:", err);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const currentSubject = Array.isArray(subjects)
     ? subjects.find((s) => s.id === (stagedPaper ? stagedPaper.subjectId : selectedSubjectId))
     : undefined;
@@ -157,14 +195,20 @@ export default function PastPapersPage() {
         formData.append("examYear", examYear);
         if (paperTitle) formData.append("title", paperTitle);
 
-        setTimeout(() => setStatusMessage("AI is identifying questions, marks, and topic mappings..."), 1500);
+        setTimeout(
+          () => setStatusMessage("Identifying questions, marks, and topic mappings..."),
+          1500
+        );
 
         res = await fetch("/api/past-papers", {
           method: "POST",
           body: formData,
         });
       } else {
-        setTimeout(() => setStatusMessage("AI is identifying questions, marks, and topic mappings..."), 1500);
+        setTimeout(
+          () => setStatusMessage("Identifying questions, marks, and topic mappings..."),
+          1500
+        );
 
         res = await fetch("/api/past-papers", {
           method: "POST",
@@ -185,14 +229,27 @@ export default function PastPapersPage() {
       }
 
       const extracted = json.extractedPaper;
-      const initialQuestions: StagedQuestion[] = (extracted.questions || []).map((q: any, idx: number) => ({
-        questionNumber: idx + 1,
-        questionText: q.questionText || q.question || "",
-        questionType: q.questionType || "descriptive",
-        marks: q.marks || 5,
-        topicName: q.topicName || q.topic || availableTopics[0]?.name || "General",
-        difficulty: q.difficulty || "medium",
-      }));
+      const initialQuestions: StagedQuestion[] = (extracted.questions || []).map(
+        (
+          q: {
+            questionText?: string;
+            question?: string;
+            questionType?: string;
+            marks?: number;
+            topicName?: string;
+            topic?: string;
+            difficulty?: string;
+          },
+          idx: number
+        ) => ({
+          questionNumber: idx + 1,
+          questionText: q.questionText || q.question || "",
+          questionType: q.questionType || "descriptive",
+          marks: q.marks || 5,
+          topicName: q.topicName || q.topic || availableTopics[0]?.name || "General",
+          difficulty: q.difficulty || "medium",
+        })
+      );
 
       setStagedPaper({
         title: paperTitle || extracted.title || `${json.subjectName} Exam (${examYear})`,
@@ -205,15 +262,21 @@ export default function PastPapersPage() {
       });
 
       setStatusMessage("");
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Paper analysis error:", err);
-      setError(err.message || "Something went wrong while analyzing the exam paper.");
+      setError(
+        err instanceof Error ? err.message : "Something went wrong while analyzing the exam paper."
+      );
     } finally {
       setAnalyzing(false);
     }
   };
 
-  const handleUpdateStagedQuestion = (index: number, field: keyof StagedQuestion, value: any) => {
+  const handleUpdateStagedQuestion = (
+    index: number,
+    field: keyof StagedQuestion,
+    value: string | number
+  ) => {
     if (!stagedPaper) return;
     const updated = [...stagedPaper.questions];
     updated[index] = { ...updated[index], [field]: value };
@@ -268,15 +331,15 @@ export default function PastPapersPage() {
         throw new Error(json.error || "Failed to confirm paper");
       }
 
-      setSuccessMessage("Past exam paper saved and historical patterns updated successfully!");
+      setSuccessMessage("Past exam paper saved and historical patterns updated.");
       setStagedPaper(null);
       setFile(null);
       setTextInput("");
       setPaperTitle("");
       if (fileInputRef.current) fileInputRef.current.value = "";
       fetchData();
-    } catch (err: any) {
-      setError(err.message || "Failed to confirm past paper.");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to confirm past paper.");
     } finally {
       setConfirming(false);
     }
@@ -296,501 +359,443 @@ export default function PastPapersPage() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-8">
-        {/* Header with Quick Navigation */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-800/80">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/10 text-sky-400 text-xs font-bold border border-sky-500/20 mb-2">
-              <History className="w-3.5 h-3.5" />
-              <span>PAST EXAM PAPER ANALYZER</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-              Past Examination Intelligence
-            </h1>
-            <p className="text-slate-400 text-sm mt-1 max-w-2xl">
-              Upload university, mid-term, or model question papers. Our AI extracts questions, calculates topic appearance frequencies, and clusters repeated question patterns.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3 flex-wrap">
+      <PageHeader
+        title="Past Papers"
+        description="Upload past question papers to extract questions, map topics, and analyze historical frequency."
+        actions={
+          <>
             <Link
               href="/past-papers/trends"
-              className="px-4 py-2.5 rounded-xl font-bold text-xs bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 hover:border-sky-500/40 flex items-center gap-2 transition-all shadow-sm"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-surface hover:bg-surface-secondary text-ink border border-line transition-colors"
             >
-              <TrendingUp className="w-4 h-4 text-sky-400" />
-              <span>Exam Trends &amp; Intelligence</span>
+              <TrendingUp className="w-3.5 h-3.5 text-brand" aria-hidden="true" />
+              <span>Exam Trends</span>
             </Link>
 
             <Link
               href="/past-papers/practice"
-              className="px-4 py-2.5 rounded-xl font-bold text-xs bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white shadow-lg shadow-sky-500/20 flex items-center gap-2 transition-all"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-brand hover:bg-brand-hover text-white transition-colors"
             >
-              <Sparkles className="w-4 h-4" />
-              <span>Practice Past Patterns</span>
+              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Practice Patterns</span>
             </Link>
-          </div>
-        </div>
+          </>
+        }
+      />
 
-        {/* Success / Error Alerts */}
-        {error && (
-          <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-sm flex items-center gap-3">
-            <AlertCircle className="w-5 h-5 flex-shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
+      {error && <Alert variant="error">{error}</Alert>}
+      {successMessage && <Alert variant="success">{successMessage}</Alert>}
 
-        {successMessage && (
-          <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-sm flex items-center gap-3">
-            <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
-            <span>{successMessage}</span>
-          </div>
-        )}
-
-        {/* SECTION A: HUMAN CONFIRMATION INTERFACE (When a paper is staged) */}
-        {stagedPaper && (
-          <div className="glass-card p-6 sm:p-8 rounded-2xl border-sky-500/40 bg-gradient-to-b from-slate-900 to-[#0c1222] shadow-2xl space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
-              <div>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-amber-500/10 text-amber-300 text-xs font-semibold border border-amber-500/20 mb-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>STEP 2: REVIEW &amp; CONFIRM EXTRACTION</span>
-                </div>
-                <h3 className="text-xl font-bold text-white">
-                  Review Extracted Questions: {stagedPaper.title}
-                </h3>
-                <p className="text-xs text-slate-400 mt-1">
-                  We do not blindly trust AI extraction. Verify question text, correct marks, adjust topic mappings, or add missing questions below.
-                </p>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setStagedPaper(null)}
-                  className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={confirming}
-                  onClick={handleConfirmPaper}
-                  className="px-5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/30 flex items-center gap-1.5 transition-all disabled:opacity-50"
-                >
-                  {confirming ? (
-                    <>
-                      <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      <span>Saving Paper...</span>
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Confirm &amp; Save Paper</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* Questions Table / List */}
-            <div className="space-y-4">
-              {stagedPaper.questions.map((q, idx) => (
-                <div
-                  key={idx}
-                  className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-slate-700/80 transition-all space-y-3"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <span className="w-7 h-7 rounded-lg bg-sky-500/10 text-sky-400 border border-sky-500/20 text-xs font-bold flex items-center justify-center flex-shrink-0">
-                      Q{idx + 1}
-                    </span>
-
-                    <div className="flex-1 space-y-3">
-                      <textarea
-                        rows={2}
-                        value={q.questionText}
-                        onChange={(e) => handleUpdateStagedQuestion(idx, "questionText", e.target.value)}
-                        placeholder="Question text..."
-                        className="w-full bg-slate-950/70 border border-slate-800 rounded-lg p-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500 transition-colors"
-                      />
-
-                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                        {/* Topic Selector */}
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                            Mapped Topic
-                          </label>
-                          <select
-                            value={q.topicName}
-                            onChange={(e) => handleUpdateStagedQuestion(idx, "topicName", e.target.value)}
-                            className="w-full bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-sky-500"
-                          >
-                            {availableTopics.map((top) => (
-                              <option key={top.id} value={top.name}>
-                                {top.name}
-                              </option>
-                            ))}
-                            <option value="General">General / Other</option>
-                          </select>
-                        </div>
-
-                        {/* Marks */}
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                            Marks / Weightage
-                          </label>
-                          <input
-                            type="number"
-                            min="1"
-                            max="50"
-                            value={q.marks}
-                            onChange={(e) => handleUpdateStagedQuestion(idx, "marks", parseInt(e.target.value) || 5)}
-                            className="w-full bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-sky-500"
-                          />
-                        </div>
-
-                        {/* Question Type */}
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                            Question Type
-                          </label>
-                          <select
-                            value={q.questionType}
-                            onChange={(e) => handleUpdateStagedQuestion(idx, "questionType", e.target.value)}
-                            className="w-full bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-sky-500"
-                          >
-                            <option value="descriptive">Descriptive (Long)</option>
-                            <option value="short">Short Answer</option>
-                            <option value="problem">Problem / Numerical</option>
-                            <option value="mcq">Multiple Choice</option>
-                          </select>
-                        </div>
-
-                        {/* Difficulty */}
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                            Difficulty Level
-                          </label>
-                          <select
-                            value={q.difficulty}
-                            onChange={(e) => handleUpdateStagedQuestion(idx, "difficulty", e.target.value)}
-                            className="w-full bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-sky-500"
-                          >
-                            <option value="easy">Easy</option>
-                            <option value="medium">Medium</option>
-                            <option value="hard">Hard</option>
-                          </select>
-                        </div>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteStagedQuestion(idx)}
-                      title="Delete question"
-                      className="p-1.5 text-slate-500 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex items-center justify-between pt-2">
-              <button
-                type="button"
-                onClick={handleAddQuestion}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Add Question Manually</span>
-              </button>
-
-              <span className="text-xs text-slate-400">
-                {stagedPaper.questions.length} questions extracted • Total Marks:{" "}
-                {stagedPaper.questions.reduce((sum, q) => sum + q.marks, 0)}
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* SECTION B: UPLOAD INTERFACE */}
-        {!stagedPaper && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 glass-card p-6 sm:p-8 rounded-2xl border-slate-800 space-y-6">
-              <div className="flex items-center justify-between pb-4 border-b border-slate-800">
-                <div className="flex items-center gap-2">
-                  <Upload className="w-5 h-5 text-sky-400" />
-                  <h2 className="text-lg font-bold text-white">Upload New Question Paper</h2>
-                </div>
-                <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setUploadMode("file")}
-                    className={`px-3 py-1 rounded-lg font-medium transition-all ${
-                      uploadMode === "file" ? "bg-sky-600 text-white shadow-sm" : "text-slate-400 hover:text-white"
-                    }`}
-                  >
-                    File (PDF / Text)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUploadMode("text")}
-                    className={`px-3 py-1 rounded-lg font-medium transition-all ${
-                      uploadMode === "text" ? "bg-sky-600 text-white shadow-sm" : "text-slate-400 hover:text-white"
-                    }`}
-                  >
-                    Paste Text
-                  </button>
-                </div>
-              </div>
-
-              <form onSubmit={handleAnalyzePaper} className="space-y-5">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  {/* Subject Dropdown */}
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                      Subject <span className="text-red-400">*</span>
-                    </label>
-                    <select
-                      value={selectedSubjectId}
-                      onChange={(e) => setSelectedSubjectId(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-sky-500"
-                    >
-                      {(Array.isArray(subjects) ? subjects : []).map((sub) => (
-                        <option key={sub.id} value={sub.id}>
-                          {sub.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Exam Year */}
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                      Exam Year <span className="text-red-400">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. 2024 or Dec 2023"
-                      value={examYear}
-                      onChange={(e) => setExamYear(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500"
-                    />
-                  </div>
-
-                  {/* Paper Title */}
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                      Paper Title (Optional)
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. University End-Semester Exam"
-                      value={paperTitle}
-                      onChange={(e) => setPaperTitle(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500"
-                    />
-                  </div>
-                </div>
-
-                {uploadMode === "file" ? (
-                  <div
-                    onClick={() => fileInputRef.current?.click()}
-                    className="border-2 border-dashed border-slate-700/80 hover:border-sky-500/60 rounded-2xl p-8 text-center cursor-pointer transition-colors bg-slate-900/30 group"
-                  >
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept=".pdf,.txt,.doc,.docx"
-                      onChange={(e) => e.target.files && setFile(e.target.files[0])}
-                      className="hidden"
-                    />
-                    <div className="w-12 h-12 rounded-2xl bg-sky-500/10 text-sky-400 flex items-center justify-center mx-auto mb-3 group-hover:scale-110 transition-transform">
-                      <FileText className="w-6 h-6" />
-                    </div>
-                    {file ? (
-                      <div>
-                        <p className="text-sm font-bold text-white">{file.name}</p>
-                        <p className="text-xs text-slate-400 mt-1">
-                          {(file.size / 1024).toFixed(1)} KB • Click to choose a different file
-                        </p>
-                      </div>
-                    ) : (
-                      <div>
-                        <p className="text-sm font-semibold text-slate-200">
-                          Click or drag question paper PDF / Text file
-                        </p>
-                        <p className="text-xs text-slate-400 mt-1">
-                          Supports University question papers, internal semester tests, or model exams
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                      Question Paper Content
-                    </label>
-                    <textarea
-                      rows={8}
-                      value={textInput}
-                      onChange={(e) => setTextInput(e.target.value)}
-                      placeholder="Paste questions text here. For example:
-Q1. Explain normalization and its normal forms with examples (10 marks).
-Q2. Differentiate between 2NF and 3NF (5 marks).
-Q3. What is Serializability? (5 marks)."
-                      className="w-full bg-slate-900 border border-slate-800 rounded-xl p-4 text-xs font-mono text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500 leading-relaxed"
-                    />
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between pt-2">
-                  <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-sky-400" />
-                    <span>AI auto-extracts questions, detects marks &amp; links topics.</span>
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={analyzing}
-                    className="px-6 py-2.5 rounded-xl font-bold text-xs bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white shadow-lg shadow-sky-600/30 flex items-center gap-2 transition-all disabled:opacity-50"
-                  >
-                    {analyzing ? (
-                      <>
-                        <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                        <span>{statusMessage || "Analyzing..."}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="w-4 h-4" />
-                        <span>Analyze &amp; Extract Questions</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </form>
-            </div>
-
-            {/* Sidebar Guide & Trend Preview */}
-            <div className="space-y-6">
-              <div className="glass-card p-6 rounded-2xl border-slate-800 space-y-4">
-                <div className="flex items-center gap-2 text-sky-400">
-                  <HelpCircle className="w-4 h-4" />
-                  <h3 className="font-bold text-sm text-white">How Past Paper Intelligence Works</h3>
-                </div>
-                <ul className="space-y-3 text-xs text-slate-400 leading-relaxed">
-                  <li className="flex items-start gap-2">
-                    <span className="w-4 h-4 rounded-full bg-sky-500/10 text-sky-400 text-[10px] font-bold flex items-center justify-center flex-shrink-0 mt-0.5">1</span>
-                    <span><strong>Upload:</strong> Provide multiple years of past question papers.</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="w-4 h-4 rounded-full bg-sky-500/10 text-sky-400 text-[10px] font-bold flex items-center justify-center flex-shrink-0 mt-0.5">2</span>
-                    <span><strong>Pattern Clustering:</strong> AI matches repeated questions and conceptually similar variants across exam cycles.</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="w-4 h-4 rounded-full bg-sky-500/10 text-sky-400 text-[10px] font-bold flex items-center justify-center flex-shrink-0 mt-0.5">3</span>
-                    <span><strong>Personalized Priority:</strong> Combines historical paper frequency with your actual quiz accuracy.</span>
-                  </li>
-                </ul>
-
-                <div className="pt-3 border-t border-slate-800">
-                  <Link
-                    href="/past-papers/trends"
-                    className="w-full py-2 rounded-xl text-xs font-semibold bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 border border-sky-500/30 flex items-center justify-center gap-1.5 transition-all"
-                  >
-                    <span>Explore Exam Trend Reports</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* SECTION C: EXISTING UPLOADED PAPERS */}
-        <div className="glass-card p-6 sm:p-8 rounded-2xl border-slate-800 space-y-6">
-          <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+      {/* Review & Confirm Staged Paper */}
+      {stagedPaper && (
+        <Card className="p-6 sm:p-7 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-line">
             <div>
-              <h2 className="text-lg font-bold text-white">Uploaded Past Question Papers</h2>
-              <p className="text-xs text-slate-400 mt-0.5">
-                {papers.length} papers actively powering historical priority and pattern practice
+              <Badge variant="warning" className="mb-1.5">
+                Step 2: Review &amp; Confirm Extraction
+              </Badge>
+              <h2 className="text-lg font-semibold text-ink">{stagedPaper.title}</h2>
+              <p className="text-xs text-ink-muted mt-0.5">
+                Verify extracted questions, marks, and syllabus topic mappings before saving.
               </p>
             </div>
 
-            <Link
-              href="/past-papers/trends"
-              className="text-xs text-sky-400 hover:underline font-semibold flex items-center gap-1"
-            >
-              <span>View Cross-Paper Analysis</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+            <div className="flex items-center gap-2.5">
+              <Button type="button" variant="outline" onClick={() => setStagedPaper(null)}>
+                Cancel
+              </Button>
+              <Button type="button" disabled={confirming} onClick={handleConfirmPaper}>
+                <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                <span>{confirming ? "Saving..." : "Confirm & Save"}</span>
+              </Button>
+            </div>
           </div>
 
-          {loading ? (
-            <div className="py-12 text-center text-slate-400 text-sm">Loading past papers...</div>
-          ) : papers.length === 0 ? (
-            <div className="py-12 text-center text-slate-400 text-sm space-y-2">
-              <History className="w-8 h-8 text-slate-500 mx-auto" />
-              <p>No past examination papers uploaded yet.</p>
-              <p className="text-xs text-slate-500">
-                Upload 2022, 2023, or 2024 university papers above to enable trend intelligence.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {papers.map((p) => (
-                <div
-                  key={p.id}
-                  className="p-5 rounded-xl bg-slate-900/60 border border-slate-800/80 hover:border-sky-500/30 transition-all space-y-3 group"
+          <div className="space-y-3">
+            {stagedPaper.questions.map((q, idx) => (
+              <div
+                key={idx}
+                className="p-4 rounded-xl bg-surface-secondary border border-line space-y-3"
+              >
+                <div className="flex items-start gap-3">
+                  <span className="w-7 h-7 rounded-lg bg-brand-soft text-brand text-xs font-semibold flex items-center justify-center flex-shrink-0">
+                    Q{idx + 1}
+                  </span>
+
+                  <div className="flex-1 space-y-3">
+                    <Textarea
+                      rows={2}
+                      value={q.questionText}
+                      onChange={(e) =>
+                        handleUpdateStagedQuestion(idx, "questionText", e.target.value)
+                      }
+                      placeholder="Question text..."
+                      className="text-xs sm:text-sm py-2"
+                    />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-medium text-ink-muted mb-1">
+                          Mapped Topic
+                        </label>
+                        <Select
+                          value={q.topicName}
+                          onChange={(e) =>
+                            handleUpdateStagedQuestion(idx, "topicName", e.target.value)
+                          }
+                          className="text-xs py-1.5"
+                        >
+                          {availableTopics.map((top) => (
+                            <option key={top.id} value={top.name}>
+                              {top.name}
+                            </option>
+                          ))}
+                          <option value="General">General / Other</option>
+                        </Select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-ink-muted mb-1">
+                          Marks
+                        </label>
+                        <Input
+                          type="number"
+                          min="1"
+                          max="50"
+                          value={q.marks}
+                          onChange={(e) =>
+                            handleUpdateStagedQuestion(
+                              idx,
+                              "marks",
+                              parseInt(e.target.value) || 5
+                            )
+                          }
+                          className="text-xs py-1.5"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-ink-muted mb-1">
+                          Type
+                        </label>
+                        <Select
+                          value={q.questionType}
+                          onChange={(e) =>
+                            handleUpdateStagedQuestion(idx, "questionType", e.target.value)
+                          }
+                          className="text-xs py-1.5"
+                        >
+                          <option value="descriptive">Descriptive</option>
+                          <option value="short">Short Answer</option>
+                          <option value="problem">Problem / Numerical</option>
+                          <option value="mcq">Multiple Choice</option>
+                        </Select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-ink-muted mb-1">
+                          Difficulty
+                        </label>
+                        <Select
+                          value={q.difficulty}
+                          onChange={(e) =>
+                            handleUpdateStagedQuestion(idx, "difficulty", e.target.value)
+                          }
+                          className="text-xs py-1.5"
+                        >
+                          <option value="easy">Easy</option>
+                          <option value="medium">Medium</option>
+                          <option value="hard">Hard</option>
+                        </Select>
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteStagedQuestion(idx)}
+                    title="Delete question"
+                    aria-label={`Delete question ${idx + 1}`}
+                    className="p-1.5 text-ink-muted hover:text-danger hover:bg-danger-soft rounded-lg transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-line">
+            <Button type="button" variant="outline" size="sm" onClick={handleAddQuestion}>
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Add Question</span>
+            </Button>
+
+            <span className="text-xs text-ink-muted">
+              {stagedPaper.questions.length} questions • Total Marks:{" "}
+              {stagedPaper.questions.reduce((sum, q) => sum + q.marks, 0)}
+            </span>
+          </div>
+        </Card>
+      )}
+
+      {/* Upload Section */}
+      {!stagedPaper && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <Card className="lg:col-span-2 p-6 sm:p-7 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-line">
+              <div className="flex items-center gap-2">
+                <Upload className="w-4 h-4 text-brand" aria-hidden="true" />
+                <h2 className="text-base font-semibold text-ink">Upload Question Paper</h2>
+              </div>
+
+              <div className="inline-flex p-1 rounded-xl bg-surface-secondary border border-line text-xs">
+                <button
+                  type="button"
+                  onClick={() => setUploadMode("file")}
+                  className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
+                    uploadMode === "file"
+                      ? "bg-surface text-ink shadow-xs"
+                      : "text-ink-muted hover:text-ink"
+                  }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-sky-500/10 text-sky-400 border border-sky-500/20">
-                        {p.examYear || "Exam"}
-                      </span>
-                      <h4 className="text-sm font-bold text-white mt-1.5 group-hover:text-sky-300 transition-colors line-clamp-1">
-                        {p.title}
-                      </h4>
-                      <p className="text-xs text-slate-400 mt-0.5">{p.subjectName}</p>
-                    </div>
+                  File (PDF / Text)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUploadMode("text")}
+                  className={`px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
+                    uploadMode === "text"
+                      ? "bg-surface text-ink shadow-xs"
+                      : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  Paste Text
+                </button>
+              </div>
+            </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleDeletePaper(p.id)}
-                      title="Delete paper"
-                      className="p-1 text-slate-500 hover:text-red-400 transition-colors"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+            <form onSubmit={handleAnalyzePaper} className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label htmlFor="pp-subject" className="block text-xs font-medium text-ink mb-1.5">
+                    Subject
+                  </label>
+                  <Select
+                    id="pp-subject"
+                    value={selectedSubjectId}
+                    onChange={(e) => setSelectedSubjectId(e.target.value)}
+                    className="text-xs py-2"
+                  >
+                    {(Array.isArray(subjects) ? subjects : []).map((sub) => (
+                      <option key={sub.id} value={sub.id}>
+                        {sub.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+
+                <div>
+                  <label htmlFor="pp-year" className="block text-xs font-medium text-ink mb-1.5">
+                    Exam Year
+                  </label>
+                  <Input
+                    id="pp-year"
+                    type="text"
+                    placeholder="e.g. 2024"
+                    value={examYear}
+                    onChange={(e) => setExamYear(e.target.value)}
+                    className="text-xs py-2"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="pp-title" className="block text-xs font-medium text-ink mb-1.5">
+                    Paper Title (Optional)
+                  </label>
+                  <Input
+                    id="pp-title"
+                    type="text"
+                    placeholder="e.g. End-Semester Exam"
+                    value={paperTitle}
+                    onChange={(e) => setPaperTitle(e.target.value)}
+                    className="text-xs py-2"
+                  />
+                </div>
+              </div>
+
+              {uploadMode === "file" ? (
+                <div
+                  onClick={() => fileInputRef.current?.click()}
+                  className="border-2 border-dashed border-line hover:border-brand rounded-2xl p-8 text-center cursor-pointer transition-colors bg-surface-secondary/60"
+                >
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".pdf,.txt,.doc,.docx"
+                    onChange={(e) => e.target.files && setFile(e.target.files[0])}
+                    className="hidden"
+                  />
+                  <div className="w-11 h-11 rounded-xl bg-brand-soft text-brand flex items-center justify-center mx-auto mb-3">
+                    <FileText className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  {file ? (
+                    <div>
+                      <p className="text-sm font-semibold text-ink">{file.name}</p>
+                      <p className="text-xs text-ink-muted mt-1">
+                        {(file.size / 1024).toFixed(1)} KB • Click to replace file
+                      </p>
+                    </div>
+                  ) : (
+                    <div>
+                      <p className="text-sm font-medium text-ink">
+                        Click to select a PDF or text question paper
+                      </p>
+                      <p className="text-xs text-ink-muted mt-1">
+                        Supports university papers, midterms, and model exams
+                      </p>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div>
+                  <label htmlFor="pp-text" className="block text-xs font-medium text-ink mb-1.5">
+                    Question Paper Content
+                  </label>
+                  <Textarea
+                    id="pp-text"
+                    rows={8}
+                    value={textInput}
+                    onChange={(e) => setTextInput(e.target.value)}
+                    placeholder={`Paste questions text here. Example:\nQ1. Compare short-answer vs analytical principles (10 marks).\nQ2. Define key terms with examples (5 marks).`}
+                    className="font-mono text-xs"
+                  />
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+                <span className="text-xs text-ink-muted">
+                  AI extracts questions, detects marks, and maps syllabus topics.
+                </span>
+
+                <Button type="submit" disabled={analyzing}>
+                  <Sparkles className="w-4 h-4" aria-hidden="true" />
+                  <span>{analyzing ? statusMessage || "Analyzing..." : "Analyze & Extract"}</span>
+                </Button>
+              </div>
+            </form>
+          </Card>
+
+          <Card className="p-6 space-y-4 h-fit">
+            <div className="flex items-center gap-2 text-brand">
+              <HelpCircle className="w-4 h-4" aria-hidden="true" />
+              <h2 className="text-sm font-semibold text-ink">How Past Paper Analysis Works</h2>
+            </div>
+
+            <ol className="space-y-3 text-xs text-ink-muted leading-relaxed">
+              <li>
+                <strong className="text-ink">1. Upload:</strong> Add past examination papers from multiple exam cycles.
+              </li>
+              <li>
+                <strong className="text-ink">2. Cluster Patterns:</strong> Identify repeated questions and recurring topic themes.
+              </li>
+              <li>
+                <strong className="text-ink">3. Prioritize:</strong> Combine historical frequency with your actual quiz accuracy.
+              </li>
+            </ol>
+
+            <div className="pt-3 border-t border-line">
+              <Link
+                href="/past-papers/trends"
+                className="w-full py-2 rounded-xl text-xs font-medium bg-surface-secondary hover:bg-line text-ink border border-line flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <span>Explore Trend Reports</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* Saved Papers */}
+      <Card className="p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-line">
+          <div>
+            <h2 className="text-base font-semibold text-ink">Uploaded Past Papers</h2>
+            <p className="text-xs text-ink-muted mt-0.5">
+              {papers.length} paper{papers.length === 1 ? "" : "s"} powering trend analysis
+            </p>
+          </div>
+
+          <Link
+            href="/past-papers/trends"
+            className="text-xs font-medium text-brand hover:underline inline-flex items-center gap-1"
+          >
+            <span>View Cross-Paper Analysis</span>
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+
+        {loading ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {[1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-36" />
+            ))}
+          </div>
+        ) : papers.length === 0 ? (
+          <EmptyState
+            icon={History}
+            title="No Past Examination Papers Uploaded"
+            description="Upload past question papers above to unlock frequency trends and pattern practice."
+          />
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {papers.map((p) => (
+              <div
+                key={p.id}
+                className="p-4 rounded-xl bg-surface-secondary border border-line space-y-3 flex flex-col justify-between"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <Badge variant="accent">{p.examYear || "Exam"}</Badge>
+                    <h3 className="text-sm font-semibold text-ink mt-2 truncate">{p.title}</h3>
+                    <p className="text-xs text-ink-muted mt-0.5">{p.subjectName}</p>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800/60 text-xs text-slate-400">
-                    <div>
-                      <span className="text-[10px] text-slate-500 uppercase block">Questions</span>
-                      <span className="font-semibold text-slate-200">{p.questionsCount} extracted</span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-slate-500 uppercase block">Weightage</span>
-                      <span className="font-semibold text-slate-200">{p.totalMarks} Marks</span>
-                    </div>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeletePaper(p.id)}
+                    title="Delete paper"
+                    aria-label={`Delete ${p.title}`}
+                    className="p-1 text-ink-muted hover:text-danger transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
 
-                  <div className="pt-2">
-                    <Link
-                      href={`/past-papers/trends?subjectId=${p.subjectId}`}
-                      className="w-full py-1.5 rounded-lg text-xs font-semibold bg-slate-800/80 hover:bg-slate-700/80 text-sky-300 flex items-center justify-center gap-1.5 transition-colors"
-                    >
-                      <TrendingUp className="w-3.5 h-3.5" />
-                      <span>Analyze Trends</span>
-                    </Link>
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-line text-xs">
+                  <div>
+                    <span className="text-[11px] text-ink-muted block">Questions</span>
+                    <span className="font-semibold text-ink">{p.questionsCount}</span>
+                  </div>
+                  <div>
+                    <span className="text-[11px] text-ink-muted block">Weightage</span>
+                    <span className="font-semibold text-ink">{p.totalMarks} Marks</span>
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
+
+                <Link
+                  href={`/past-papers/trends?subjectId=${p.subjectId}`}
+                  className="w-full py-1.5 rounded-lg text-xs font-medium bg-surface hover:bg-line text-ink border border-line flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <TrendingUp className="w-3.5 h-3.5 text-brand" aria-hidden="true" />
+                  <span>Analyze Trends</span>
+                </Link>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
     </DashboardLayout>
   );
 }

@@ -47,7 +47,11 @@ export async function GET() {
     ? (todayTasks.length > 0 ? todayTasks : activePlan.tasks.filter((t) => t.status === "pending").slice(0, 4))
     : [];
 
-  // 5. Upcoming exam across subjects
+  // 5. Upcoming exam across subjects & subject count
+  const subjectsCount = await prisma.subject.count({
+    where: { userId: user.id },
+  });
+
   const upcomingSubject = await prisma.subject.findFirst({
     where: {
       userId: user.id,
@@ -61,13 +65,22 @@ export async function GET() {
     : null;
 
   // 6. Determine Primary Action (Section 27: "Never leave user wondering what to do next")
-  let primaryAction = {
-    title: "Take a Diagnostic Quiz",
-    subtitle: "Identify your baseline knowledge and reveal weak topics automatically.",
-    actionUrl: "/quiz/generate",
-    buttonText: "Start Diagnostic Quiz",
-    badge: "Recommended First Step",
-  };
+  let primaryAction =
+    subjectsCount === 0
+      ? {
+          title: "Upload your academic syllabus to get started",
+          subtitle: "Import PDF, DOCX, PPTX, spreadsheet, or image outlines to build your academic structure.",
+          actionUrl: "/subjects?mode=upload",
+          buttonText: "Upload Academic Document",
+          badge: "Getting Started",
+        }
+      : {
+          title: "Take a Diagnostic Quiz",
+          subtitle: "Identify your baseline knowledge and reveal weak topics automatically.",
+          actionUrl: "/quiz/generate",
+          buttonText: "Start Diagnostic Quiz",
+          badge: "Recommended First Step",
+        };
 
   // If a topic has High Historical Exam Priority and weak student accuracy, prioritize it!
   const highPriorityHistorical = historicalPriorities.find((p) => p.personalizedPriority === "High");

@@ -1,21 +1,31 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
 import DashboardLayout from "@/components/DashboardLayout";
 import {
-  FolderOpen,
-  Upload,
-  FileText,
-  Trash2,
-  Zap,
-  BookOpen,
-  CheckCircle2,
-  AlertCircle,
-  Loader2,
   Eye,
+  FileText,
+  FolderOpen,
+  Loader2,
   Plus,
+  Trash2,
+  Upload,
+  Zap,
 } from "lucide-react";
-import Link from "next/link";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Input,
+  Modal,
+  PageHeader,
+  Select,
+  Skeleton,
+  Textarea,
+} from "@/components/ui/primitives";
 
 interface Material {
   id: string;
@@ -43,7 +53,6 @@ export default function MaterialsPage() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Upload modal state
   const [showModal, setShowModal] = useState(false);
   const [selectedSubject, setSelectedSubject] = useState("");
   const [selectedTopic, setSelectedTopic] = useState("");
@@ -54,7 +63,6 @@ export default function MaterialsPage() {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
 
-  // Preview modal
   const [previewMaterial, setPreviewMaterial] = useState<Material | null>(null);
 
   const fetchData = useCallback(async () => {
@@ -71,8 +79,8 @@ export default function MaterialsPage() {
       if (subRes.ok) {
         const subData = await subRes.json();
         setSubjects(subData.subjects);
-        if (subData.subjects.length > 0 && !selectedSubject) {
-          setSelectedSubject(subData.subjects[0].id);
+        if (subData.subjects.length > 0) {
+          setSelectedSubject((prev) => prev || subData.subjects[0].id);
         }
       }
     } catch (err) {
@@ -80,11 +88,39 @@ export default function MaterialsPage() {
     } finally {
       setLoading(false);
     }
-  }, [selectedSubject]);
+  }, []);
 
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    let cancelled = false;
+    async function load() {
+      try {
+        const [matRes, subRes] = await Promise.all([
+          fetch("/api/materials"),
+          fetch("/api/subjects"),
+        ]);
+
+        if (!cancelled && matRes.ok) {
+          const matData = await matRes.json();
+          setMaterials(matData.materials);
+        }
+        if (!cancelled && subRes.ok) {
+          const subData = await subRes.json();
+          setSubjects(subData.subjects);
+          if (subData.subjects.length > 0) {
+            setSelectedSubject((prev) => prev || subData.subjects[0].id);
+          }
+        }
+      } catch (err) {
+        console.error("Fetch materials error:", err);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -97,7 +133,7 @@ export default function MaterialsPage() {
     setError("");
 
     try {
-      let res;
+      let res: Response;
       if (uploadMode === "file" && file) {
         const formData = new FormData();
         formData.append("file", file);
@@ -147,273 +183,256 @@ export default function MaterialsPage() {
     }
   };
 
-  // Find topics for currently selected subject
   const currentSubObj = subjects.find((s) => s.id === selectedSubject);
   const availableTopics = currentSubObj ? currentSubObj.units.flatMap((u) => u.topics) : [];
 
   return (
     <DashboardLayout>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-            Study Material Management
-          </h1>
-          <p className="text-slate-400 text-sm mt-1">
-            Upload notes, textbooks, and lecture transcripts to ground AI questions and tutoring.
-          </p>
-        </div>
-
-        <button
-          onClick={() => setShowModal(true)}
-          className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/30 transition-all cursor-pointer self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Upload Study Material</span>
-        </button>
-      </div>
+      <PageHeader
+        title="Study Materials"
+        description="Upload lecture notes, textbooks, and transcripts to ground AI quizzes and tutoring."
+        actions={
+          <Button onClick={() => setShowModal(true)}>
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>Upload Study Material</span>
+          </Button>
+        }
+      />
 
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-pulse">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-40 rounded-2xl bg-slate-800/40" />
+            <Skeleton key={i} className="h-40" />
           ))}
         </div>
       ) : materials.length === 0 ? (
-        <div className="glass-card p-12 text-center rounded-2xl">
-          <FolderOpen className="w-12 h-12 text-slate-500 mx-auto mb-3" />
-          <h3 className="text-lg font-bold text-white">No Study Materials Uploaded Yet</h3>
-          <p className="text-sm text-slate-400 max-w-md mx-auto mt-1 mb-6">
-            Attach PDF notes or text summaries to your subjects. The AI tutor and question generator will use them as ground truth!
-          </p>
-          <button
-            onClick={() => setShowModal(true)}
-            className="px-5 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/30"
-          >
-            Upload First Note
-          </button>
-        </div>
+        <EmptyState
+          icon={FolderOpen}
+          title="No Study Materials Uploaded Yet"
+          description="Attach PDF notes or text summaries to your subjects so Achievex can generate grounded questions and cited tutor explanations."
+          action={<Button onClick={() => setShowModal(true)}>Upload First Note</Button>}
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {materials.map((mat) => (
-            <div
-              key={mat.id}
-              className="glass-card p-5 rounded-2xl border border-slate-800 flex flex-col justify-between space-y-4 hover:border-indigo-500/40 transition-colors"
-            >
+            <Card key={mat.id} interactive className="p-5 flex flex-col justify-between gap-4">
               <div>
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center flex-shrink-0">
-                      <FileText className="w-4 h-4" />
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-lg bg-brand-soft text-brand flex items-center justify-center flex-shrink-0">
+                      <FileText className="w-4 h-4" aria-hidden="true" />
                     </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-white line-clamp-1">{mat.filename}</h3>
-                      <p className="text-[11px] text-slate-400">
-                        {new Date(mat.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-semibold text-ink truncate">{mat.filename}</h3>
+                      <p className="text-xs text-ink-muted">
+                        {new Date(mat.createdAt).toLocaleDateString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                          year: "numeric",
+                        })}
                       </p>
                     </div>
                   </div>
 
                   <button
+                    type="button"
                     onClick={() => handleDelete(mat.id)}
-                    className="p-1.5 text-slate-500 hover:text-red-400 transition-colors"
+                    className="p-1.5 rounded-lg text-ink-muted hover:text-danger hover:bg-danger-soft transition-colors cursor-pointer focus-ring"
                     title="Delete Note"
+                    aria-label={`Delete ${mat.filename}`}
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
 
-                <div className="flex items-center gap-2 mt-3">
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                    {mat.subject.name}
-                  </span>
-                  {mat.topic && (
-                    <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
-                      {mat.topic.name}
-                    </span>
-                  )}
+                <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                  <Badge variant="accent">{mat.subject.name}</Badge>
+                  {mat.topic && <Badge variant="neutral">{mat.topic.name}</Badge>}
                 </div>
 
-                <p className="text-xs text-slate-400 mt-3 line-clamp-3 leading-relaxed">
-                  {mat.summary || mat.extractedText.slice(0, 160) + "..."}
+                <p className="text-xs text-ink-muted mt-3 line-clamp-3 leading-relaxed">
+                  {mat.summary || `${mat.extractedText.slice(0, 160)}...`}
                 </p>
               </div>
 
-              <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between">
+              <div className="pt-3 border-t border-line flex items-center justify-between gap-2">
                 <button
+                  type="button"
                   onClick={() => setPreviewMaterial(mat)}
-                  className="inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-white font-medium cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-ink cursor-pointer"
                 >
-                  <Eye className="w-3.5 h-3.5 text-slate-400" />
+                  <Eye className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Preview Text</span>
                 </button>
 
                 <Link
-                  href={`/quiz/generate?subjectId=${mat.subject.id}${mat.topic ? `&topicId=${mat.topic.id}` : ""}`}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-indigo-400 hover:text-indigo-300 hover:underline"
+                  href={`/quiz/generate?subjectId=${mat.subject.id}${
+                    mat.topic ? `&topicId=${mat.topic.id}` : ""
+                  }`}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline"
                 >
-                  <Zap className="w-3 h-3" />
-                  <span>Generate Questions</span>
+                  <Zap className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Generate Quiz</span>
                 </Link>
               </div>
-            </div>
+            </Card>
           ))}
         </div>
       )}
 
-      {/* UPLOAD MATERIAL MODAL */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg glass-card p-6 md:p-8 rounded-2xl shadow-2xl relative border border-slate-700">
-            <h3 className="text-xl font-bold text-white mb-1">Add Study Material</h3>
-            <p className="text-xs text-slate-400 mb-6">
-              Attach course slides, lecture summaries, or exam notes.
-            </p>
+      {/* Upload Material Modal */}
+      <Modal
+        isOpen={showModal}
+        onClose={() => setShowModal(false)}
+        title="Add Study Material"
+        subtitle="Attach course slides, lecture summaries, or reference notes."
+      >
+        {error && (
+          <Alert variant="error" className="mb-4">
+            {error}
+          </Alert>
+        )}
 
-            {error && (
-              <div className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleUpload} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">Subject</label>
-                  <select
-                    value={selectedSubject}
-                    onChange={(e) => {
-                      setSelectedSubject(e.target.value);
-                      setSelectedTopic("");
-                    }}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:border-indigo-500 outline-none"
-                  >
-                    {subjects.map((s) => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">Topic (Optional)</label>
-                  <select
-                    value={selectedTopic}
-                    onChange={(e) => setSelectedTopic(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:border-indigo-500 outline-none"
-                  >
-                    <option value="">All Topics / General</option>
-                    {availableTopics.map((t) => (
-                      <option key={t.id} value={t.id}>{t.name}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Mode switch */}
-              <div className="flex items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setUploadMode("paste")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                    uploadMode === "paste" ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-white"
-                  }`}
-                >
-                  Type / Paste Notes
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUploadMode("file")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                    uploadMode === "file" ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-white"
-                  }`}
-                >
-                  Upload File (PDF/TXT)
-                </button>
-              </div>
-
-              {uploadMode === "paste" ? (
-                <>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">Note Title</label>
-                    <input
-                      type="text"
-                      value={title}
-                      onChange={(e) => setTitle(e.target.value)}
-                      placeholder="e.g. Chapter 3 Summary Notes"
-                      className="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:border-indigo-500 outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">Content</label>
-                    <textarea
-                      rows={6}
-                      value={textContent}
-                      onChange={(e) => setTextContent(e.target.value)}
-                      placeholder="Paste key definitions, formulas, or bullet points..."
-                      className="w-full p-3 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:border-indigo-500 outline-none font-mono leading-relaxed"
-                    />
-                  </div>
-                </>
-              ) : (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">Select File</label>
-                  <input
-                    type="file"
-                    accept=".pdf,.txt,.md"
-                    onChange={(e) => setFile(e.target.files?.[0] || null)}
-                    className="w-full text-xs text-slate-400 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-800 file:text-slate-200 hover:file:bg-slate-700 cursor-pointer"
-                  />
-                </div>
-              )}
-
-              <div className="pt-4 flex items-center justify-end gap-3 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={uploading}
-                  className="px-5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white flex items-center gap-1.5 disabled:opacity-50"
-                >
-                  {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                  <span>Save Material</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* PREVIEW CONTENT MODAL */}
-      {previewMaterial && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl max-h-[80vh] flex flex-col glass-card p-6 md:p-8 rounded-2xl shadow-2xl relative border border-slate-700">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
-              <div>
-                <h3 className="text-base font-bold text-white">{previewMaterial.filename}</h3>
-                <p className="text-xs text-indigo-400">{previewMaterial.subject.name} {previewMaterial.topic && `• ${previewMaterial.topic.name}`}</p>
-              </div>
-              <button
-                onClick={() => setPreviewMaterial(null)}
-                className="px-3 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300"
+        <form onSubmit={handleUpload} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="mat-subject" className="block text-xs font-medium text-ink mb-1.5">
+                Subject
+              </label>
+              <Select
+                id="mat-subject"
+                value={selectedSubject}
+                onChange={(e) => {
+                  setSelectedSubject(e.target.value);
+                  setSelectedTopic("");
+                }}
               >
-                Close
-              </button>
+                {subjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </Select>
             </div>
 
-            <div className="flex-1 overflow-y-auto my-4 pr-2">
-              <pre className="text-xs font-mono text-slate-300 whitespace-pre-wrap leading-relaxed">
-                {previewMaterial.extractedText}
-              </pre>
+            <div>
+              <label htmlFor="mat-topic" className="block text-xs font-medium text-ink mb-1.5">
+                Topic (Optional)
+              </label>
+              <Select
+                id="mat-topic"
+                value={selectedTopic}
+                onChange={(e) => setSelectedTopic(e.target.value)}
+              >
+                <option value="">All Topics / General</option>
+                {availableTopics.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </Select>
             </div>
           </div>
-        </div>
-      )}
+
+          <div className="inline-flex p-1 rounded-xl bg-surface-secondary border border-line">
+            <button
+              type="button"
+              onClick={() => setUploadMode("paste")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                uploadMode === "paste" ? "bg-surface text-ink shadow-xs" : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              Type / Paste Notes
+            </button>
+            <button
+              type="button"
+              onClick={() => setUploadMode("file")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                uploadMode === "file" ? "bg-surface text-ink shadow-xs" : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              Upload File (PDF/DOCX/TXT/Image)
+            </button>
+          </div>
+
+          {uploadMode === "paste" ? (
+            <>
+              <div>
+                <label htmlFor="mat-title" className="block text-xs font-medium text-ink mb-1.5">
+                  Note Title
+                </label>
+                <Input
+                  id="mat-title"
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g. Chapter 3 Summary Notes"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="mat-content" className="block text-xs font-medium text-ink mb-1.5">
+                  Content
+                </label>
+                <Textarea
+                  id="mat-content"
+                  rows={6}
+                  value={textContent}
+                  onChange={(e) => setTextContent(e.target.value)}
+                  placeholder="Paste key definitions, formulas, or lecture notes..."
+                  className="font-mono text-xs"
+                />
+              </div>
+            </>
+          ) : (
+            <div>
+              <label htmlFor="mat-file" className="block text-xs font-medium text-ink mb-1.5">
+                Select File
+              </label>
+              <input
+                id="mat-file"
+                type="file"
+                accept=".pdf,.docx,.doc,.txt,.md,.markdown,.pptx,.xlsx,.xls,.csv,.png,.jpg,.jpeg,.webp"
+                onChange={(e) => setFile(e.target.files?.[0] || null)}
+                className="w-full text-xs text-ink-muted file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border file:border-line file:text-xs file:font-medium file:bg-surface-secondary file:text-ink hover:file:bg-line cursor-pointer"
+              />
+            </div>
+          )}
+
+          <div className="pt-4 flex items-center justify-end gap-2.5 border-t border-line">
+            <Button type="button" variant="ghost" onClick={() => setShowModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={uploading}>
+              {uploading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>Save Material</span>
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Preview Material Modal */}
+      <Modal
+        isOpen={Boolean(previewMaterial)}
+        onClose={() => setPreviewMaterial(null)}
+        title={previewMaterial?.filename || "Material Preview"}
+        subtitle={
+          previewMaterial
+            ? `${previewMaterial.subject.name}${
+                previewMaterial.topic ? ` • ${previewMaterial.topic.name}` : ""
+              }`
+            : undefined
+        }
+        maxWidth="max-w-2xl"
+      >
+        <pre className="text-xs font-mono text-ink whitespace-pre-wrap leading-relaxed bg-surface-secondary p-4 rounded-xl border border-line">
+          {previewMaterial?.extractedText}
+        </pre>
+      </Modal>
     </DashboardLayout>
   );
 }

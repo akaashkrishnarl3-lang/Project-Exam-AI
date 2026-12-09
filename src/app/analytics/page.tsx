@@ -1,18 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import DashboardLayout from "@/components/DashboardLayout";
-import {
-  BarChart3,
-  TrendingUp,
-  Award,
-  Calendar,
-  ArrowRight,
-  BookOpen,
-  CheckCircle2,
-  FileQuestion,
-} from "lucide-react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
+import DashboardLayout from "@/components/DashboardLayout";
+import { BarChart3, BookOpen, TrendingUp } from "lucide-react";
+import { Badge, Card, PageHeader, ProgressBar, Skeleton } from "@/components/ui/primitives";
 
 interface TopicStat {
   name: string;
@@ -27,6 +19,7 @@ interface SubjectStat {
   subjectName: string;
   totalQuizzes: number;
   questionsAttempted: number;
+
   accuracy: number;
 }
 
@@ -64,31 +57,39 @@ export default function AnalyticsPage() {
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const fetchAnalytics = useCallback(async () => {
-    try {
-      const res = await fetch("/api/analytics");
-      if (res.ok) {
-        const json = await res.json();
-        setData(json);
-      }
-    } catch (err) {
-      console.error("Fetch analytics error:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    fetchAnalytics();
-  }, [fetchAnalytics]);
+    let cancelled = false;
+    async function load() {
+      try {
+        const res = await fetch("/api/analytics");
+        if (res.ok) {
+          const json = await res.json();
+          if (!cancelled) setData(json);
+        }
+      } catch (err) {
+        console.error("Fetch analytics error:", err);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   if (loading) {
     return (
       <DashboardLayout>
-        <div className="space-y-6 animate-pulse">
-          <div className="h-28 rounded-2xl bg-slate-800/40" />
-          <div className="h-64 rounded-2xl bg-slate-800/40" />
-          <div className="h-80 rounded-2xl bg-slate-800/40" />
+        <div className="space-y-6">
+          <Skeleton className="h-16" />
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {[1, 2, 3, 4].map((i) => (
+              <Skeleton key={i} className="h-24" />
+            ))}
+          </div>
+          <Skeleton className="h-64" />
+          <Skeleton className="h-72" />
         </div>
       </DashboardLayout>
     );
@@ -101,108 +102,103 @@ export default function AnalyticsPage() {
 
   return (
     <DashboardLayout>
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-3">
-          <span>Performance Analytics</span>
-          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-            Real-Time
-          </span>
-        </h1>
-        <p className="text-slate-400 text-sm mt-1">
-          Visualizations of learning curves, topic accuracy distribution, and historical exam readiness.
-        </p>
-      </div>
+      <PageHeader
+        title="Performance Analytics"
+        description="Chronological quiz trajectories, topic mastery distribution, and subject comparisons."
+        badge={<Badge variant="accent">Real-Time</Badge>}
+      />
 
-      {/* METRIC HIGHLIGHTS */}
+      {/* Metric Highlights */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="glass-card p-5 rounded-2xl">
-          <span className="text-xs font-medium text-slate-400">Cumulative Accuracy</span>
-          <p className="text-3xl font-extrabold text-white mt-2">{data?.overallAccuracy ?? 0}%</p>
-          <span className="text-xs text-indigo-400 font-semibold mt-1 block">Across all assessments</span>
-        </div>
+        <Card className="p-5">
+          <span className="text-xs font-medium text-ink-muted">Cumulative Accuracy</span>
+          <p className="text-2xl sm:text-3xl font-semibold text-ink mt-2">
+            {data?.overallAccuracy ?? 0}%
+          </p>
+          <span className="text-xs text-ink-muted mt-1 block">Across all assessments</span>
+        </Card>
 
-        <div className="glass-card p-5 rounded-2xl">
-          <span className="text-xs font-medium text-slate-400">Total Solved</span>
-          <p className="text-3xl font-extrabold text-white mt-2">{data?.totalAttempted ?? 0}</p>
-          <span className="text-xs text-slate-500 mt-1 block">{data?.totalCorrect ?? 0} correct answers</span>
-        </div>
+        <Card className="p-5">
+          <span className="text-xs font-medium text-ink-muted">Total Solved</span>
+          <p className="text-2xl sm:text-3xl font-semibold text-ink mt-2">
+            {data?.totalAttempted ?? 0}
+          </p>
+          <span className="text-xs text-ink-muted mt-1 block">
+            {data?.totalCorrect ?? 0} correct answers
+          </span>
+        </Card>
 
-        <div className="glass-card p-5 rounded-2xl">
-          <span className="text-xs font-medium text-slate-400">Weak Topics</span>
-          <p className="text-3xl font-extrabold text-red-400 mt-2">
+        <Card className="p-5">
+          <span className="text-xs font-medium text-ink-muted">Weak Topics</span>
+          <p className="text-2xl sm:text-3xl font-semibold text-danger mt-2">
             {topicStats.filter((t) => t.status === "weak").length}
           </p>
-          <span className="text-xs text-red-400/80 font-semibold mt-1 block">&lt; 50% accuracy</span>
-        </div>
+          <span className="text-xs text-ink-muted mt-1 block">&lt; 50% accuracy</span>
+        </Card>
 
-        <div className="glass-card p-5 rounded-2xl">
-          <span className="text-xs font-medium text-slate-400">Mastered Topics</span>
-          <p className="text-3xl font-extrabold text-emerald-400 mt-2">
+        <Card className="p-5">
+          <span className="text-xs font-medium text-ink-muted">Mastered Topics</span>
+          <p className="text-2xl sm:text-3xl font-semibold text-success mt-2">
             {topicStats.filter((t) => t.status === "strong").length}
           </p>
-          <span className="text-xs text-emerald-400/80 font-semibold mt-1 block">&ge; 85% accuracy</span>
-        </div>
+          <span className="text-xs text-ink-muted mt-1 block">&ge; 85% accuracy</span>
+        </Card>
       </div>
 
-      {/* ACCURACY OVER TIME LINE CHART (Section 17) */}
-      <div className="glass-card p-6 md:p-8 rounded-2xl space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+      {/* Accuracy Over Time Chart */}
+      <Card className="p-6 space-y-4">
+        <div className="flex items-center justify-between pb-3 border-b border-line">
           <div>
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-indigo-400" />
-              <span>Overall Accuracy Over Time</span>
-            </h3>
-            <p className="text-xs text-slate-400 mt-0.5">Chronological trajectory of quiz scores</p>
+            <h2 className="text-base font-semibold text-ink flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-brand" aria-hidden="true" />
+              <span>Accuracy Over Time</span>
+            </h2>
+            <p className="text-xs text-ink-muted mt-0.5">Chronological quiz score trajectory</p>
           </div>
-          <span className="text-xs font-semibold text-indigo-400 bg-indigo-500/10 px-2.5 py-1 rounded-full border border-indigo-500/20">
-            {accuracyPoints.length} Assessments
-          </span>
+          <Badge variant="neutral">{accuracyPoints.length} Assessments</Badge>
         </div>
 
         {accuracyPoints.length < 2 ? (
-          <div className="py-12 text-center text-slate-400 text-xs">
-            Complete at least two quizzes to generate your chronological learning curve.
+          <div className="py-12 text-center text-ink-muted text-sm">
+            Complete at least two quizzes to view your chronological learning curve.
           </div>
         ) : (
-          <div className="pt-4">
-            {/* Custom SVG Line Chart */}
+          <div className="pt-2">
             <div className="w-full h-56 relative">
-              <svg className="w-full h-full overflow-visible" viewBox="0 0 600 200" preserveAspectRatio="none">
-                {/* Horizontal grid lines */}
-                <line x1="0" y1="20" x2="600" y2="20" stroke="#1e293b" strokeDasharray="4" />
-                <line x1="0" y1="65" x2="600" y2="65" stroke="#1e293b" strokeDasharray="4" />
-                <line x1="0" y1="110" x2="600" y2="110" stroke="#1e293b" strokeDasharray="4" />
-                <line x1="0" y1="155" x2="600" y2="155" stroke="#1e293b" strokeDasharray="4" />
+              <svg
+                className="w-full h-full overflow-visible"
+                viewBox="0 0 600 200"
+                preserveAspectRatio="none"
+                role="img"
+                aria-label="Quiz accuracy over time line chart"
+              >
+                <line x1="0" y1="20" x2="600" y2="20" stroke="var(--border-default)" strokeDasharray="4" />
+                <line x1="0" y1="65" x2="600" y2="65" stroke="var(--border-default)" strokeDasharray="4" />
+                <line x1="0" y1="110" x2="600" y2="110" stroke="var(--border-default)" strokeDasharray="4" />
+                <line x1="0" y1="155" x2="600" y2="155" stroke="var(--border-default)" strokeDasharray="4" />
 
-                {/* SVG Area gradient */}
                 <defs>
-                  <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#6366f1" stopOpacity="0.3" />
-                    <stop offset="100%" stopColor="#6366f1" stopOpacity="0.0" />
+                  <linearGradient id="achievexAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="var(--accent-primary)" stopOpacity="0.22" />
+                    <stop offset="100%" stopColor="var(--accent-primary)" stopOpacity="0.0" />
                   </linearGradient>
                 </defs>
 
-                {/* Area Fill */}
                 <path
-                  d={`
-                    M 0 180
-                    ${accuracyPoints
-                      .map((p, idx) => {
-                        const x = (idx / (accuracyPoints.length - 1)) * 600;
-                        const y = 180 - (p.quizAccuracy / 100) * 160;
-                        return `L ${x} ${y}`;
-                      })
-                      .join(" ")}
-                    L 600 180 Z
-                  `}
-                  fill="url(#areaGrad)"
+                  d={`M 0 180 ${accuracyPoints
+                    .map((p, idx) => {
+                      const x = (idx / (accuracyPoints.length - 1)) * 600;
+                      const y = 180 - (p.quizAccuracy / 100) * 160;
+                      return `L ${x} ${y}`;
+                    })
+                    .join(" ")} L 600 180 Z`}
+                  fill="url(#achievexAreaGrad)"
                 />
 
-                {/* Main Line */}
                 <polyline
                   fill="none"
-                  stroke="#818cf8"
-                  strokeWidth="3"
+                  stroke="var(--accent-primary)"
+                  strokeWidth="2.5"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   points={accuracyPoints
@@ -214,7 +210,6 @@ export default function AnalyticsPage() {
                     .join(" ")}
                 />
 
-                {/* Data Points */}
                 {accuracyPoints.map((p, idx) => {
                   const x = (idx / (accuracyPoints.length - 1)) * 600;
                   const y = 180 - (p.quizAccuracy / 100) * 160;
@@ -223,17 +218,18 @@ export default function AnalyticsPage() {
                       key={idx}
                       cx={x}
                       cy={y}
-                      r="5"
-                      fill="#6366f1"
-                      stroke="#ffffff"
+                      r="4.5"
+                      fill="var(--accent-primary)"
+                      stroke="var(--bg-surface)"
                       strokeWidth="2"
-                    />
+                    >
+                      <title>{`${p.quizTitle}: ${p.quizAccuracy}%`}</title>
+                    </circle>
                   );
                 })}
               </svg>
 
-              {/* X Axis Labels */}
-              <div className="flex justify-between text-[10px] text-slate-500 mt-2">
+              <div className="flex justify-between text-[11px] text-ink-muted mt-2">
                 {accuracyPoints.map((p, idx) => (
                   <span key={idx}>{p.date}</span>
                 ))}
@@ -241,138 +237,155 @@ export default function AnalyticsPage() {
             </div>
           </div>
         )}
-      </div>
+      </Card>
 
-      {/* TOPIC PERFORMANCE BAR CHART & SUBJECT BREAKDOWN (Section 17) */}
+      {/* Topic Breakdown & Subject Comparison */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Topic Performance Bar Chart (2 cols) */}
-        <div className="lg:col-span-2 glass-card p-6 rounded-2xl space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <BarChart3 className="w-4 h-4 text-purple-400" />
-              <span>Topic-Level Accuracy Breakdown</span>
-            </h3>
-            <span className="text-xs text-slate-400 font-medium">Ranked by Mastery</span>
+        <Card className="lg:col-span-2 p-6 space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-line">
+            <h2 className="text-base font-semibold text-ink flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-brand" aria-hidden="true" />
+              <span>Topic-Level Accuracy</span>
+            </h2>
+            <span className="text-xs text-ink-muted">Lowest accuracy first</span>
           </div>
 
-          <div className="space-y-4 pt-2">
-            {topicStats.map((topic) => (
-              <div key={topic.name} className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-slate-200">
-                    {topic.name} <span className="text-slate-500 font-normal">({topic.subject})</span>
-                  </span>
-                  <span
-                    className={`font-black uppercase text-[11px] ${
-                      topic.status === "weak"
-                        ? "text-red-400"
-                        : topic.status === "needs_improvement"
-                        ? "text-amber-400"
-                        : topic.status === "good"
-                        ? "text-indigo-400"
-                        : "text-emerald-400"
-                    }`}
-                  >
-                    {topic.accuracy}% ({topic.status.replace("_", " ")})
-                  </span>
-                </div>
-
-                {/* Colored Bar */}
-                <div className="w-full bg-slate-900 rounded-full h-3 overflow-hidden border border-slate-800">
-                  <div
-                    className={`h-full rounded-full transition-all duration-700 ${
-                      topic.status === "weak"
-                        ? "bg-red-500"
-                        : topic.status === "needs_improvement"
-                        ? "bg-amber-500"
-                        : topic.status === "good"
-                        ? "bg-indigo-500"
-                        : "bg-emerald-500"
-                    }`}
-                    style={{ width: `${Math.max(5, topic.accuracy)}%` }}
-                  />
-                </div>
+          <div className="space-y-4 pt-1">
+            {topicStats.length === 0 ? (
+              <div className="py-10 text-center text-ink-muted text-sm">
+                Your learning analytics will appear here once you complete practice sessions.
               </div>
-            ))}
-          </div>
-        </div>
+            ) : (
+              topicStats.map((topic) => {
+                const tone =
+                  topic.status === "weak"
+                    ? "error"
+                    : topic.status === "needs_improvement"
+                      ? "warning"
+                      : topic.status === "good"
+                        ? "brand"
+                        : "success";
 
-        {/* Subject Comparison (1 col) */}
-        <div className="glass-card p-6 rounded-2xl space-y-4">
-          <h3 className="text-base font-bold text-white pb-3 border-b border-slate-800 flex items-center gap-2">
-            <BookOpen className="w-4 h-4 text-emerald-400" />
-            <span>Subject Comparisons</span>
-          </h3>
+                return (
+                  <div key={`${topic.subject}-${topic.name}`} className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-medium text-ink truncate">
+                        {topic.name}{" "}
+                        <span className="text-ink-muted font-normal">({topic.subject})</span>
+                      </span>
+                      <Badge
+                        variant={
+                          topic.status === "weak"
+                            ? "error"
+                            : topic.status === "needs_improvement"
+                              ? "warning"
+                              : topic.status === "good"
+                                ? "accent"
+                                : "success"
+                        }
+                      >
+                        {topic.accuracy}% • {topic.status.replace("_", " ")}
+                      </Badge>
+                    </div>
+                    <ProgressBar value={Math.max(4, topic.accuracy)} tone={tone} label={topic.name} />
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </Card>
+
+        <Card className="p-6 space-y-4">
+          <h2 className="text-base font-semibold text-ink pb-3 border-b border-line flex items-center gap-2">
+            <BookOpen className="w-4 h-4 text-brand" aria-hidden="true" />
+            <span>Subject Summary</span>
+          </h2>
 
           <div className="space-y-3">
-            {subjectStats.map((sub) => (
-              <div key={sub.subjectId} className="p-4 rounded-xl bg-slate-900/60 border border-slate-800">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-sm font-bold text-white">{sub.subjectName}</h4>
-                  <span className="text-sm font-black text-indigo-400">{sub.accuracy}%</span>
-                </div>
-                <div className="flex items-center gap-3 text-[11px] text-slate-400 mt-2">
-                  <span>{sub.totalQuizzes} quizzes</span>
-                  <span>•</span>
-                  <span>{sub.questionsAttempted} questions</span>
-                </div>
+            {subjectStats.length === 0 ? (
+              <div className="py-10 text-center text-ink-muted text-sm">
+                No subjects registered yet. Upload your syllabus to get started.
               </div>
-            ))}
+            ) : (
+              subjectStats.map((sub) => (
+                <div
+                  key={sub.subjectId}
+                  className="p-3.5 rounded-xl bg-surface-secondary border border-line"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-ink truncate">{sub.subjectName}</h3>
+                    <span className="text-sm font-semibold text-brand">{sub.accuracy}%</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs text-ink-muted mt-1.5">
+                    <span>{sub.totalQuizzes} quizzes</span>
+                    <span>•</span>
+                    <span>{sub.questionsAttempted} questions</span>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
-        </div>
+        </Card>
       </div>
 
-      {/* HISTORICAL QUIZ ATTEMPTS TABLE (Section 17) */}
-      <div className="glass-card p-6 md:p-8 rounded-2xl space-y-4">
-        <h3 className="text-base font-bold text-white pb-3 border-b border-slate-800">
-          Assessment History Log
-        </h3>
+      {/* Assessment History Log */}
+      <Card className="p-6 space-y-4">
+        <h2 className="text-base font-semibold text-ink pb-3 border-b border-line">
+          Assessment History
+        </h2>
 
         {history.length === 0 ? (
-          <p className="text-xs text-slate-400 py-6 text-center">No assessments recorded yet.</p>
+          <p className="text-sm text-ink-muted py-8 text-center">No quiz attempts yet.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-300">
-              <thead className="bg-slate-900/80 text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-800">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-surface-secondary text-ink-muted uppercase text-[11px] tracking-wider border-b border-line">
                 <tr>
-                  <th className="py-3 px-4">Date</th>
-                  <th className="py-3 px-4">Subject</th>
-                  <th className="py-3 px-4">Quiz Title</th>
-                  <th className="py-3 px-4">Score</th>
-                  <th className="py-3 px-4">Accuracy</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3 px-4 font-semibold">Date</th>
+                  <th className="py-3 px-4 font-semibold">Subject</th>
+                  <th className="py-3 px-4 font-semibold">Quiz Title</th>
+                  <th className="py-3 px-4 font-semibold">Score</th>
+                  <th className="py-3 px-4 font-semibold">Accuracy</th>
+                  <th className="py-3 px-4 font-semibold text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-line">
                 {history.map((item) => (
-                  <tr key={item.attemptId} className="hover:bg-slate-850/50 transition-colors">
-                    <td className="py-3 px-4 text-slate-400">
-                      {item.date ? new Date(item.date).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Recent"}
+                  <tr key={item.attemptId} className="hover:bg-surface-secondary/50 transition-colors">
+                    <td className="py-3 px-4 text-ink-muted whitespace-nowrap">
+                      {item.date
+                        ? new Date(item.date).toLocaleDateString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })
+                        : "Recent"}
                     </td>
-                    <td className="py-3 px-4 font-semibold text-slate-200">{item.subjectName}</td>
-                    <td className="py-3 px-4 font-medium text-slate-300">{item.title}</td>
-                    <td className="py-3 px-4 font-bold text-white">
+                    <td className="py-3 px-4 font-medium text-ink">{item.subjectName}</td>
+                    <td className="py-3 px-4 text-ink-muted">{item.title}</td>
+                    <td className="py-3 px-4 font-semibold text-ink whitespace-nowrap">
                       {item.score} / {item.totalQuestions}
                     </td>
                     <td className="py-3 px-4">
-                      <span
-                        className={`font-bold px-2 py-0.5 rounded text-[11px] ${
+                      <Badge
+                        variant={
                           item.accuracy >= 85
-                            ? "bg-emerald-500/20 text-emerald-300"
+                            ? "success"
                             : item.accuracy >= 70
-                            ? "bg-indigo-500/20 text-indigo-300"
-                            : "bg-red-500/20 text-red-300"
-                        }`}
+                              ? "accent"
+                              : "error"
+                        }
                       >
                         {item.accuracy}%
-                      </span>
+                      </Badge>
                     </td>
                     <td className="py-3 px-4 text-right">
                       <Link
                         href={`/quiz/${item.quizId}`}
-                        className="text-xs text-indigo-400 hover:text-indigo-300 font-semibold hover:underline"
+                        className="text-xs font-medium text-brand hover:underline"
                       >
-                        Review &rarr;
+                        Retake &rarr;
                       </Link>
                     </td>
                   </tr>
@@ -381,7 +394,7 @@ export default function AnalyticsPage() {
             </table>
           </div>
         )}
-      </div>
+      </Card>
     </DashboardLayout>
   );
 }

@@ -8,13 +8,17 @@ datasource db {
 }
 
 model User {
-  id           String         @id @default(uuid())
-  name         String
-  email        String         @unique
-  passwordHash String
-  studyHours   Float          @default(2.0)
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
+  id            String         @id @default(uuid())
+  name          String
+  email         String         @unique
+  passwordHash  String?
+  googleId      String?        @unique
+  avatarUrl     String?
+  authProvider  String         @default("credentials") // credentials, google, linked
+  emailVerified Boolean        @default(false)
+  studyHours    Float          @default(2.0)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   subjects     Subject[]
   studyPlans   StudyPlan[]
@@ -23,38 +27,127 @@ model User {
   materials    StudyMaterial[]
   pastPapers   PastPaper[]
   tutorConversations TutorConversation[]
+  academicDocuments  AcademicDocument[]
+  programmes         Programme[]
+  departments        Department[]
+  semesters          Semester[]
+}
+
+model Programme {
+  id              String       @id @default(uuid())
+  userId          String
+  name            String
+  degree          String?
+  universityName  String?
+  institutionName String?
+  academicYear    String?
+  regulation      String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  departments     Department[]
+  subjects        Subject[]
+
+  @@index([userId])
+}
+
+model Department {
+  id          String     @id @default(uuid())
+  userId      String
+  programmeId String?
+  name        String
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  programme   Programme? @relation(fields: [programmeId], references: [id], onDelete: SetNull)
+  semesters   Semester[]
+  subjects    Subject[]
+
+  @@index([userId])
+  @@index([programmeId])
+}
+
+model Semester {
+  id           String      @id @default(uuid())
+  userId       String
+  departmentId String?
+  name         String
+  number       Int?
+  academicYear String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  subjects     Subject[]
+
+  @@index([userId])
+  @@index([departmentId])
 }
 
 model Subject {
   id                String            @id @default(uuid())
   userId            String
+  programmeId       String?
+  departmentId      String?
+  semesterId        String?
   name              String
+  code              String?
+  programme         String?
+  department        String?
+  degree            String?
+  semester          String?
+  academicYear      String?
+  credits           Float?
+  courseType        String?
+  duration          String?
   description       String?
+  objectivesJson    String?
+  outcomesJson      String?
+  prerequisitesJson String?
+  examInfoJson      String?
+  referencesJson    String?
+  practicalInfo     String?
+  academicNotes     String?
+  institutionJson   String?
   examDate          DateTime?
   dailyStudyMinutes Int               @default(60)
   targetScore       Int               @default(85)
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
 
-  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  units             Unit[]
-  materials         StudyMaterial[]
-  questions         Question[]
-  quizzes           Quiz[]
-  studyPlans        StudyPlan[]
-  pastPapers        PastPaper[]
-  questionPatterns  QuestionPattern[]
+  user               User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  programmeRef       Programme?                @relation(fields: [programmeId], references: [id], onDelete: SetNull)
+  departmentRef      Department?               @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  semesterRef        Semester?                 @relation(fields: [semesterId], references: [id], onDelete: SetNull)
+  units              Unit[]
+  materials          StudyMaterial[]
+  questions          Question[]
+  quizzes            Quiz[]
+  studyPlans         StudyPlan[]
+  pastPapers         PastPaper[]
+  questionPatterns   QuestionPattern[]
   tutorConversations TutorConversation[]
+  documents          AcademicDocumentSubject[]
 
   @@index([userId])
+  @@index([programmeId])
+  @@index([departmentId])
+  @@index([semesterId])
 }
 
 model Unit {
-  id        String    @id @default(uuid())
-  subjectId String
-  name      String
-  order     Int       @default(1)
-  createdAt DateTime  @default(now())
+  id            String    @id @default(uuid())
+  subjectId     String
+  name          String
+  unitNumber    Int?
+  sourcePage    Int?
+  sectionType   String    @default("unit")
+  order         Int       @default(1)
+  sourceRefJson String?
+  createdAt     DateTime  @default(now())
 
   subject   Subject   @relation(fields: [subjectId], references: [id], onDelete: Cascade)
   topics    Topic[]
@@ -67,10 +160,16 @@ model Topic {
   unitId             String
   name               String
   description        String?
+  sourcePage         Int?
+  subtopicsJson      String?
+  sourceRefJson      String?
+  confidence         Float?
+  needsVerification  Boolean             @default(false)
   order              Int                 @default(1)
   createdAt          DateTime            @default(now())
 
   unit               Unit                @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  subtopics          Subtopic[]
   materials          StudyMaterial[]
   questions          Question[]
   studyTasks         StudyTask[]
@@ -79,6 +178,21 @@ model Topic {
   tutorConversations TutorConversation[]
 
   @@index([unitId])
+}
+
+model Subtopic {
+  id                String   @id @default(uuid())
+  topicId           String
+  name              String
+  sourcePage        Int?
+  sourceRefJson     String?
+  needsVerification Boolean  @default(false)
+  order             Int      @default(1)
+  createdAt         DateTime @default(now())
+
+  topic             Topic    @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@index([topicId])
 }
 
 model StudyMaterial {
@@ -320,4 +434,48 @@ model TutorMessage {
   conversation         TutorConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
   @@index([conversationId])
+}
+
+model AcademicDocument {
+  id                String                    @id @default(uuid())
+  userId            String
+  filename          String
+  fileType          String
+  fileExtension     String
+  fileSizeBytes     Int
+  fileHash          String?
+  documentKind      String                    @default("syllabus")
+  storedFilePath    String?
+  rawText           String
+  pagesJson         String?
+  structuredJson    String?
+  warningsJson      String?
+  aiMetadataJson    String?
+  processingStage   String                    @default("completed")
+  processingStatus  String                    @default("ready_for_review")
+  errorMessage      String?
+  ocrUsed           Boolean                   @default(false)
+  needsVerification Boolean                   @default(false)
+  createdAt         DateTime                  @default(now())
+  updatedAt         DateTime                  @updatedAt
+
+  user              User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subjects          AcademicDocumentSubject[]
+
+  @@index([userId])
+  @@index([processingStatus])
+}
+
+model AcademicDocumentSubject {
+  id         String           @id @default(uuid())
+  documentId String
+  subjectId  String
+  createdAt  DateTime         @default(now())
+
+  document   AcademicDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  subject    Subject          @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, subjectId])
+  @@index([documentId])
+  @@index([subjectId])
 }

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { hashPassword, signToken, AUTH_COOKIE_NAME } from "@/lib/auth";
+import { hashPassword, signToken, setSessionCookie } from "@/lib/auth";
 
 export async function POST(req: Request) {
   try {
@@ -21,8 +21,11 @@ export async function POST(req: Request) {
     });
 
     if (existing) {
+      const errorMsg = existing.googleId && !existing.passwordHash
+        ? "An account with this email already exists via Google Sign-In. Please sign in with Google."
+        : "An account with this email already exists. Please log in.";
       return NextResponse.json(
-        { error: "An account with this email already exists. Please log in." },
+        { error: errorMsg },
         { status: 409 }
       );
     }
@@ -33,6 +36,7 @@ export async function POST(req: Request) {
         name: name.trim(),
         email: cleanEmail,
         passwordHash,
+        authProvider: "credentials",
         studyHours: studyHours ? parseFloat(studyHours) : 2.0,
       },
     });
@@ -49,17 +53,12 @@ export async function POST(req: Request) {
         id: user.id,
         name: user.name,
         email: user.email,
+        avatarUrl: user.avatarUrl,
         studyHours: user.studyHours,
       },
     });
 
-    response.cookies.set(AUTH_COOKIE_NAME, token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: 7 * 24 * 60 * 60, // 7 days
-    });
+    setSessionCookie(response, token);
 
     return response;
   } catch (err: unknown) {

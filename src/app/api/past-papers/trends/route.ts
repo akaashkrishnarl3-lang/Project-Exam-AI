@@ -148,7 +148,7 @@ export async function GET(req: Request) {
   // 3. Format Frequently Tested Topics with Personalized Priority
   const totalPapers = Math.max(1, papers.length);
   const frequentlyTestedTopics = trends.frequentlyTestedTopics.map((t) => {
-    const acc = studentAccuracyByTopic[t.topicName] ?? 50;
+    const acc = studentAccuracyByTopic[t.topicName] ?? 0;
     const prio = trends.evidenceBasedPriorities.find((p) => p.topicName === t.topicName);
 
     return {

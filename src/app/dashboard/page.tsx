@@ -1,26 +1,25 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import DashboardLayout from "@/components/DashboardLayout";
 import {
-  Sparkles,
-  ArrowRight,
-  Target,
-  Flame,
-  CheckCircle2,
-  Calendar,
   AlertTriangle,
+  ArrowRight,
   Award,
-  Zap,
-  Clock,
-  TrendingUp,
   Brain,
+  Calendar,
+  CheckCircle2,
+  Clock,
   FileQuestion,
-  RefreshCw,
+  Flame,
   History,
+  RefreshCw,
+  TrendingUp,
+  Zap,
 } from "lucide-react";
+import { Badge, Card, PageHeader, ProgressBar, Skeleton } from "@/components/ui/primitives";
 
 interface DashboardData {
   user: { name: string; email: string; studyHours: number };
@@ -111,25 +110,28 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [taskUpdating, setTaskUpdating] = useState<string | null>(null);
 
-  const fetchDashboardData = useCallback(async () => {
-    try {
-      const res = await fetch("/api/dashboard");
-      if (res.status === 401) {
-        router.push("/login");
-        return;
-      }
-      const json = await res.json();
-      setData(json);
-    } catch (err) {
-      console.error("Dashboard fetch error:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [router]);
-
   useEffect(() => {
-    fetchDashboardData();
-  }, [fetchDashboardData]);
+    let cancelled = false;
+    async function load() {
+      try {
+        const res = await fetch("/api/dashboard");
+        if (res.status === 401) {
+          router.push("/login");
+          return;
+        }
+        const json = await res.json();
+        if (!cancelled) setData(json);
+      } catch (err) {
+        console.error("Dashboard fetch error:", err);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
 
   const toggleTaskStatus = async (taskId: string, currentStatus: string) => {
     const nextStatus = currentStatus === "completed" ? "pending" : "completed";
@@ -161,16 +163,17 @@ export default function DashboardPage() {
   if (loading) {
     return (
       <DashboardLayout>
-        <div className="space-y-6 animate-pulse">
-          <div className="h-28 rounded-2xl bg-slate-800/40" />
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="space-y-6">
+          <Skeleton className="h-16" />
+          <Skeleton className="h-28" />
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-24 rounded-2xl bg-slate-800/40" />
+              <Skeleton key={i} className="h-28" />
             ))}
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="h-80 rounded-2xl bg-slate-800/40 lg:col-span-2" />
-            <div className="h-80 rounded-2xl bg-slate-800/40" />
+            <Skeleton className="h-72 lg:col-span-2" />
+            <Skeleton className="h-72" />
           </div>
         </div>
       </DashboardLayout>
@@ -185,265 +188,220 @@ export default function DashboardPage() {
   const upcomingExam = data?.upcomingExam;
   const recommendations = data?.recommendations || [];
   const historicalPriorities = data?.historicalPriorities || [];
+  const firstName = data?.user?.name ? data.user.name.split(" ")[0] : "";
 
   return (
     <DashboardLayout>
-      {/* 1. PRIMARY ACTION BANNER (Section 22: Never leave user wondering what to do next) */}
-      {primaryAction && (
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-indigo-900/60 via-purple-900/40 to-slate-900 border border-indigo-500/30 p-6 shadow-xl">
-          <div className="absolute right-0 top-0 translate-x-8 -translate-y-8 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
+      <PageHeader
+        title={firstName ? `Welcome back, ${firstName}` : "Study Dashboard"}
+        description="Track real quiz performance, high-priority topics, and today's adaptive tasks."
+        actions={
+          <Link
+            href="/subjects?mode=upload"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-surface hover:bg-surface-secondary text-ink border border-line transition-colors focus-ring"
+          >
+            <span>Academic Structure & Syllabus</span>
+          </Link>
+        }
+      />
 
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 text-xs font-bold border border-indigo-500/40">
-                <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-                <span>PRIMARY RECOMMENDED ACTION</span>
-              </div>
-              <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+      {/* Primary Recommended Action */}
+      {primaryAction && (
+        <Card className="p-5 sm:p-6 border-l-4 border-l-brand">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1.5 min-w-0">
+              <Badge variant="accent">{primaryAction.badge}</Badge>
+              <h2 className="text-lg sm:text-xl font-semibold text-ink tracking-tight">
                 {primaryAction.title}
               </h2>
-              <p className="text-slate-300 text-xs sm:text-sm max-w-2xl leading-relaxed">
+              <p className="text-sm text-ink-muted max-w-2xl leading-relaxed">
                 {primaryAction.subtitle}
               </p>
             </div>
 
             <Link
               href={primaryAction.actionUrl}
-              className="px-6 py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 text-white shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 flex-shrink-0 transition-all group"
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium achievex-gradient achievex-gradient-hover text-white transition-all flex-shrink-0 focus-ring"
             >
               <span>{primaryAction.buttonText}</span>
-              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Link>
           </div>
-        </div>
+        </Card>
       )}
 
-      {/* 2. OVERALL PROGRESS METRICS CARDS */}
+      {/* Key Performance Metrics */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Metric 1: Overall Preparation Readiness */}
-        <div className="glass-card p-5 rounded-2xl">
+        <Card className="p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">Preparation Index</span>
-            <div className="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-400 flex items-center justify-center">
-              <TrendingUp className="w-4 h-4" />
-            </div>
+            <span className="text-xs font-medium text-ink-muted">Preparation Index</span>
+            <TrendingUp className="w-4 h-4 text-brand" aria-hidden="true" />
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold text-white">
-              {stats?.preparationScore ?? 68}%
+          <div>
+            <span className="text-2xl sm:text-3xl font-semibold text-ink">
+              {stats?.preparationScore ?? 0}%
             </span>
-            <span className="text-xs text-emerald-400 font-semibold">+4% this week</span>
+            <p className="text-xs text-ink-muted mt-0.5">
+              {stats?.totalAttempted ? "From quiz performance" : "No quiz attempts yet"}
+            </p>
           </div>
-          <div className="mt-3 w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
-            <div
-              className="bg-indigo-500 h-1.5 rounded-full transition-all duration-500"
-              style={{ width: `${stats?.preparationScore ?? 68}%` }}
-            />
-          </div>
-        </div>
+          <ProgressBar value={stats?.preparationScore ?? 0} tone="brand" label="Preparation Index" />
+        </Card>
 
-        {/* Metric 2: Questions Attempted */}
-        <div className="glass-card p-5 rounded-2xl">
+        <Card className="p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">Questions Attempted</span>
-            <div className="w-8 h-8 rounded-lg bg-purple-500/10 text-purple-400 flex items-center justify-center">
-              <FileQuestion className="w-4 h-4" />
-            </div>
+            <span className="text-xs font-medium text-ink-muted">Questions Attempted</span>
+            <FileQuestion className="w-4 h-4 text-brand" aria-hidden="true" />
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold text-white">
+          <div>
+            <span className="text-2xl sm:text-3xl font-semibold text-ink">
               {stats?.totalAttempted ?? 0}
             </span>
-            <span className="text-xs text-slate-400">total questions</span>
+            <p className="text-xs text-ink-muted mt-0.5">
+              {stats?.totalCorrect ?? 0} answered correctly
+            </p>
           </div>
-          <p className="mt-3 text-xs text-slate-500">
-            {stats?.totalCorrect ?? 0} answered correctly
-          </p>
-        </div>
+        </Card>
 
-        {/* Metric 3: Overall Accuracy */}
-        <div className="glass-card p-5 rounded-2xl">
+        <Card className="p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">Overall Accuracy</span>
-            <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
-              <Award className="w-4 h-4" />
-            </div>
+            <span className="text-xs font-medium text-ink-muted">Overall Accuracy</span>
+            <Award className="w-4 h-4 text-success" aria-hidden="true" />
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold text-white">
+          <div>
+            <span className="text-2xl sm:text-3xl font-semibold text-ink">
               {stats?.overallAccuracy ?? 0}%
             </span>
-            <span className="text-xs text-slate-400 font-medium">overall rate</span>
+            <p className="text-xs text-ink-muted mt-0.5">Across completed quizzes</p>
           </div>
-          <div className="mt-3 w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
-            <div
-              className="bg-emerald-500 h-1.5 rounded-full transition-all duration-500"
-              style={{ width: `${stats?.overallAccuracy ?? 0}%` }}
-            />
-          </div>
-        </div>
+          <ProgressBar value={stats?.overallAccuracy ?? 0} tone="success" label="Overall Accuracy" />
+        </Card>
 
-        {/* Metric 4: Current Study Streak */}
-        <div className="glass-card p-5 rounded-2xl">
+        <Card className="p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">Study Streak</span>
-            <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center">
-              <Flame className="w-4 h-4" />
-            </div>
+            <span className="text-xs font-medium text-ink-muted">Study Streak</span>
+            <Flame className="w-4 h-4 text-warning" aria-hidden="true" />
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold text-white">
+          <div>
+            <span className="text-2xl sm:text-3xl font-semibold text-ink">
               {stats?.streakDays ?? 0} Days
             </span>
-            <span className="text-xs text-amber-400 font-semibold">Active Streak!</span>
+            <p className="text-xs text-ink-muted mt-0.5">
+              {(stats?.streakDays ?? 0) > 0 ? "Active daily streak" : "No streak yet"}
+            </p>
           </div>
-          <p className="mt-3 text-xs text-slate-500">
-            Consistent practice boosts long-term recall
-          </p>
-        </div>
+        </Card>
       </div>
 
-      {/* 3. MAIN DASHBOARD CONTENT GRID */}
+      {/* Main Content Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column: Historical Exam Priority, Weak Topics & Strong Topics (2 cols) */}
+        {/* Left Column */}
         <div className="lg:col-span-2 space-y-6">
-          {/* HISTORICAL EXAM PRIORITY (Section 5: Topics Worth Prioritizing) */}
+          {/* Historical Exam Priorities */}
           {historicalPriorities.length > 0 && (
-            <div className="glass-card p-6 rounded-2xl border-sky-500/30 bg-gradient-to-br from-slate-900 via-[#0b101d] to-sky-950/20">
-              <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+            <Card className="p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-line">
                 <div className="flex items-center gap-2">
-                  <History className="w-4 h-4 text-sky-400" />
-                  <h3 className="font-bold text-white text-base">Topics Worth Prioritizing</h3>
+                  <History className="w-4 h-4 text-brand" aria-hidden="true" />
+                  <h3 className="text-base font-semibold text-ink">Topics Worth Prioritizing</h3>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-sky-400 bg-sky-500/10 px-2.5 py-1 rounded-full font-semibold border border-sky-500/20">
-                    Past-Exam Trend Intelligence
-                  </span>
-                  <Link
-                    href="/past-papers/trends"
-                    className="text-xs text-slate-400 hover:text-sky-300 font-medium transition-colors"
-                  >
-                    View All Trends &rarr;
-                  </Link>
-                </div>
+                <Link
+                  href="/past-papers/trends"
+                  className="text-xs font-medium text-brand hover:underline"
+                >
+                  View all trends &rarr;
+                </Link>
               </div>
 
-              <div className="divide-y divide-slate-800/60 mt-3">
+              <div className="divide-y divide-line mt-2">
                 {historicalPriorities.map((item) => (
                   <div
                     key={item.topicId}
-                    className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 group"
+                    className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
-                    <div className="space-y-1.5 flex-1 min-w-0">
+                    <div className="space-y-1 min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-bold text-white group-hover:text-sky-300 transition-colors">
+                        <span className="text-sm font-semibold text-ink">
                           {item.subjectName} — {item.topicName}
                         </span>
-                        <span
-                          className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${
+                        <Badge
+                          variant={
                             item.personalizedPriority === "High"
-                              ? "bg-red-500/10 text-red-300 border-red-500/30"
+                              ? "error"
                               : item.personalizedPriority === "Medium"
-                              ? "bg-amber-500/10 text-amber-300 border-amber-500/30"
-                              : "bg-emerald-500/10 text-emerald-300 border-emerald-500/30"
-                          }`}
+                              ? "warning"
+                              : "success"
+                          }
                         >
                           {item.personalizedPriority} Priority
-                        </span>
+                        </Badge>
                       </div>
-
-                      {/* Evidence block */}
-                      <p className="text-xs text-slate-300 leading-relaxed font-medium">
-                        {item.evidence}
-                      </p>
-
-                      <div className="flex items-center gap-3 text-xs text-slate-400 flex-wrap">
+                      <p className="text-xs text-ink-muted leading-relaxed">{item.evidence}</p>
+                      <div className="flex items-center gap-3 text-xs text-ink-muted flex-wrap">
                         <span>
-                          Your current accuracy:{" "}
-                          <strong
-                            className={
-                              item.studentAccuracy < 50
-                                ? "text-red-400"
-                                : item.studentAccuracy < 70
-                                ? "text-amber-400"
-                                : "text-emerald-400"
-                            }
-                          >
-                            {item.studentAccuracy}%
-                          </strong>
+                          Accuracy: <strong className="text-ink">{item.studentAccuracy}%</strong>
                         </span>
                         <span>•</span>
-                        <span>Historical: <strong className="text-sky-400">{item.historicalFrequency}</strong></span>
+                        <span>Historical frequency: {item.historicalFrequency}</span>
                         {item.examDaysAway !== null && (
                           <>
                             <span>•</span>
-                            <span>Exam: <strong className="text-indigo-300">{item.examDaysAway} days away</strong></span>
+                            <span>{item.examDaysAway} days to exam</span>
                           </>
                         )}
                       </div>
                     </div>
 
-                    <div className="flex sm:flex-col items-center sm:items-end gap-2 flex-shrink-0">
-                      <Link
-                        href={`/past-papers/practice?topicId=${item.topicId}&subjectId=${item.subjectId}`}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 border border-sky-500/30 transition-all cursor-pointer"
-                      >
-                        <Zap className="w-3.5 h-3.5" />
-                        <span>Practice Patterns</span>
-                      </Link>
-                    </div>
+                    <Link
+                      href={`/past-papers/practice?topicId=${item.topicId}&subjectId=${item.subjectId}`}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-surface-secondary hover:bg-line text-ink border border-line transition-colors flex-shrink-0 self-start sm:self-center"
+                    >
+                      <Zap className="w-3.5 h-3.5 text-brand" aria-hidden="true" />
+                      <span>Practice Patterns</span>
+                    </Link>
                   </div>
                 ))}
               </div>
-
-              <div className="mt-4 pt-3 border-t border-slate-800/60 flex items-center justify-between text-[11px] text-slate-400">
-                <span>Evidence-based analysis from uploaded past question papers.</span>
-                <span className="text-slate-400 italic">Not a guarantee of future questions</span>
-              </div>
-            </div>
+            </Card>
           )}
 
-          {/* WEAK TOPICS SECTION (Lowest performing topics) */}
-          <div className="glass-card p-6 rounded-2xl">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+          {/* Weak Topics */}
+          <Card className="p-6">
+            <div className="flex items-center justify-between pb-4 border-b border-line">
               <div className="flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-red-400" />
-                <h3 className="font-bold text-white text-base">Weak Topics Needing Attention</h3>
+                <AlertTriangle className="w-4 h-4 text-danger" aria-hidden="true" />
+                <h3 className="text-base font-semibold text-ink">Weak Topics Needing Attention</h3>
               </div>
-              <span className="text-xs text-red-400 bg-red-500/10 px-2.5 py-1 rounded-full font-semibold border border-red-500/20">
-                Accuracy &lt; 50%
-              </span>
+              <Badge variant="error">Accuracy &lt; 50%</Badge>
             </div>
 
             {weakTopics.length === 0 ? (
-              <div className="py-8 text-center text-slate-400 text-sm">
-                <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto mb-2 opacity-80" />
-                No critical weak topics identified yet. Complete quizzes to detect weak areas!
+              <div className="py-8 text-center text-sm text-ink-muted">
+                <CheckCircle2 className="w-7 h-7 text-success mx-auto mb-2" aria-hidden="true" />
+                No critical weak topics identified yet. Complete quizzes to detect areas for improvement.
               </div>
             ) : (
-              <div className="divide-y divide-slate-800/60 mt-2">
+              <div className="divide-y divide-line mt-2">
                 {weakTopics.map((topic) => (
                   <div
                     key={topic.topicId}
-                    className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 group"
+                    className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-slate-100 group-hover:text-indigo-300 transition-colors">
-                          {topic.topicName}
-                        </span>
-                        <span className="text-[11px] text-slate-400 font-medium">
-                          • {topic.subjectName}
-                        </span>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-semibold text-ink">{topic.topicName}</span>
+                        <span className="text-xs text-ink-muted">• {topic.subjectName}</span>
                       </div>
-                      <div className="flex items-center gap-3 text-xs text-slate-400 mt-1">
-                        <span>Accuracy: <strong className="text-red-400">{topic.accuracy}%</strong></span>
+                      <div className="flex items-center gap-3 text-xs text-ink-muted mt-1 flex-wrap">
+                        <span>
+                          Accuracy: <strong className="text-danger">{topic.accuracy}%</strong>
+                        </span>
                         <span>•</span>
-                        <span>{topic.attempted} questions attempted</span>
+                        <span>{topic.attempted} attempted</span>
                         {topic.repeatedMistakesCount > 0 && (
                           <>
                             <span>•</span>
-                            <span className="text-amber-400 font-semibold">
+                            <span className="text-warning font-medium">
                               {topic.repeatedMistakesCount} repeated mistakes
                             </span>
                           </>
@@ -453,121 +411,123 @@ export default function DashboardPage() {
 
                     <Link
                       href={`/quiz/generate?topicId=${topic.topicId}&subjectId=${topic.subjectId}`}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-500/10 hover:bg-red-500/20 text-red-300 border border-red-500/30 transition-all self-start sm:self-auto cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-danger-soft text-danger border border-danger/25 hover:opacity-90 transition-opacity self-start sm:self-center"
                     >
-                      <Zap className="w-3.5 h-3.5" />
+                      <Zap className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Practice Now</span>
                     </Link>
                   </div>
                 ))}
               </div>
             )}
-          </div>
+          </Card>
 
-          {/* STRONG TOPICS SECTION */}
-          <div className="glass-card p-6 rounded-2xl">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+          {/* Strong Topics */}
+          <Card className="p-6">
+            <div className="flex items-center justify-between pb-4 border-b border-line">
               <div className="flex items-center gap-2">
-                <Award className="w-4 h-4 text-emerald-400" />
-                <h3 className="font-bold text-white text-base">Strong Topics (High Mastery)</h3>
+                <Award className="w-4 h-4 text-success" aria-hidden="true" />
+                <h3 className="text-base font-semibold text-ink">Strong Topics</h3>
               </div>
-              <span className="text-xs text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-full font-semibold border border-emerald-500/20">
-                Accuracy &ge; 85%
-              </span>
+              <Badge variant="success">Accuracy &ge; 85%</Badge>
             </div>
 
             {strongTopics.length === 0 ? (
-              <div className="py-8 text-center text-slate-400 text-sm">
-                Take more diagnostic quizzes to prove mastery in your strong subjects.
-              </div>
+              <p className="py-8 text-center text-sm text-ink-muted">
+                Complete quizzes to confirm mastery in your strongest topics.
+              </p>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
                 {strongTopics.map((topic) => (
                   <div
                     key={topic.topicId}
-                    className="p-4 rounded-xl bg-slate-900/60 border border-emerald-500/20 flex items-center justify-between"
+                    className="p-3.5 rounded-xl bg-surface-secondary border border-line flex items-center justify-between gap-3"
                   >
-                    <div>
-                      <h4 className="text-sm font-bold text-white">{topic.topicName}</h4>
-                      <p className="text-xs text-slate-400 mt-0.5">{topic.subjectName}</p>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-ink truncate">{topic.topicName}</p>
+                      <p className="text-xs text-ink-muted truncate">{topic.subjectName}</p>
                     </div>
-                    <div className="text-right">
-                      <span className="text-lg font-black text-emerald-400">{topic.accuracy}%</span>
-                      <span className="block text-[10px] text-slate-500 uppercase font-bold tracking-wider">
-                        Mastered
-                      </span>
-                    </div>
+                    <span className="text-base font-semibold text-success flex-shrink-0">
+                      {topic.accuracy}%
+                    </span>
                   </div>
                 ))}
               </div>
             )}
-          </div>
+          </Card>
 
-          {/* TRANSPARENT PERSONALIZED RECOMMENDATIONS */}
+          {/* Personalized Recommendations */}
           {recommendations.length > 0 && (
-            <div className="glass-card p-6 rounded-2xl">
-              <div className="flex items-center gap-2 pb-4 border-b border-slate-800">
-                <Brain className="w-4 h-4 text-purple-400" />
-                <h3 className="font-bold text-white text-base">Why PrepAI Recommends This</h3>
+            <Card className="p-6">
+              <div className="flex items-center gap-2 pb-4 border-b border-line">
+                <Brain className="w-4 h-4 text-brand" aria-hidden="true" />
+                <h3 className="text-base font-semibold text-ink">Study Recommendations</h3>
               </div>
 
-              <div className="space-y-4 mt-4">
+              <div className="space-y-3 mt-4">
                 {recommendations.map((rec, idx) => (
                   <div
                     key={idx}
-                    className="p-4 rounded-xl bg-slate-900/50 border border-slate-800 space-y-2"
+                    className="p-4 rounded-xl bg-surface-secondary border border-line space-y-1.5"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-indigo-400 uppercase tracking-wide">
-                        {rec.actionTitle}
-                      </span>
-                      <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded bg-slate-800 text-slate-300">
-                        {rec.priority} Priority
-                      </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-brand">{rec.actionTitle}</span>
+                      <Badge
+                        variant={
+                          rec.priority === "high"
+                            ? "error"
+                            : rec.priority === "medium"
+                            ? "warning"
+                            : "neutral"
+                        }
+                      >
+                        {rec.priority} priority
+                      </Badge>
                     </div>
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      <strong>Reason:</strong> {rec.reason}
-                    </p>
+                    <p className="text-xs text-ink-muted leading-relaxed">{rec.reason}</p>
                   </div>
                 ))}
               </div>
-            </div>
+            </Card>
           )}
         </div>
 
-        {/* Right Column: Upcoming Exam Countdown & Today's Study Tasks */}
+        {/* Right Column: Exam Countdown & Today's Tasks */}
         <div className="space-y-6">
-          {/* UPCOMING EXAM COUNTDOWN CARD */}
           {upcomingExam ? (
-            <div className="glass-card p-6 rounded-2xl border-indigo-500/30 relative overflow-hidden">
-              <div className="flex items-center justify-between mb-4">
-                <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">
+            <Card className="p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-brand uppercase tracking-wider">
                   Upcoming Exam
                 </span>
-                <Calendar className="w-4 h-4 text-slate-400" />
+                <Calendar className="w-4 h-4 text-ink-muted" aria-hidden="true" />
               </div>
 
-              <h4 className="text-xl font-extrabold text-white">{upcomingExam.subjectName}</h4>
-              <p className="text-xs text-slate-400 mt-1">
-                Scheduled for {new Date(upcomingExam.examDate).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
-              </p>
+              <div>
+                <h4 className="text-lg font-semibold text-ink">{upcomingExam.subjectName}</h4>
+                <p className="text-xs text-ink-muted mt-0.5">
+                  {new Date(upcomingExam.examDate).toLocaleDateString("en-US", {
+                    month: "long",
+                    day: "numeric",
+                    year: "numeric",
+                  })}
+                </p>
+              </div>
 
-              {/* Countdown Gauge */}
-              <div className="my-6 p-4 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-around text-center">
+              <div className="p-4 rounded-xl bg-surface-secondary border border-line grid grid-cols-2 divide-x divide-line text-center">
                 <div>
-                  <span className="text-3xl font-black text-indigo-400">
+                  <span className="text-2xl font-semibold text-brand">
                     {upcomingExam.daysRemaining}
                   </span>
-                  <span className="block text-[10px] uppercase font-bold text-slate-400 mt-0.5">
+                  <span className="block text-[11px] font-medium text-ink-muted mt-0.5">
                     Days Left
                   </span>
                 </div>
-                <div className="h-8 w-px bg-slate-800" />
                 <div>
-                  <span className="text-3xl font-black text-emerald-400">
+                  <span className="text-2xl font-semibold text-success">
                     {upcomingExam.targetScore}%
                   </span>
-                  <span className="block text-[10px] uppercase font-bold text-slate-400 mt-0.5">
+                  <span className="block text-[11px] font-medium text-ink-muted mt-0.5">
                     Target Score
                   </span>
                 </div>
@@ -575,52 +535,51 @@ export default function DashboardPage() {
 
               <Link
                 href="/study-plan"
-                className="w-full py-2.5 rounded-xl text-xs font-semibold bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                className="w-full py-2 rounded-xl text-xs font-medium bg-surface-secondary hover:bg-line text-ink border border-line flex items-center justify-center gap-1.5 transition-colors"
               >
-                <span>View Full Exam Schedule</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <span>View Study Schedule</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
               </Link>
-            </div>
+            </Card>
           ) : (
-            <div className="glass-card p-6 rounded-2xl text-center">
-              <Calendar className="w-8 h-8 text-slate-500 mx-auto mb-2" />
-              <h4 className="text-sm font-bold text-white">No Exam Scheduled</h4>
-              <p className="text-xs text-slate-400 mt-1 mb-4">
-                Add an exam date to your subjects to unlock automated countdowns and pacing.
-              </p>
-              <Link
-                href="/subjects"
-                className="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white"
-              >
-                Add Subject Exam Date
-              </Link>
-            </div>
-          )}
-
-          {/* TODAY'S STUDY PLAN TASKS (Interactive Checklist) */}
-          <div className="glass-card p-6 rounded-2xl">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-amber-400" />
-                <h3 className="font-bold text-white text-base">Today&apos;s Study Tasks</h3>
+            <Card className="p-6 text-center space-y-3">
+              <Calendar className="w-7 h-7 text-ink-muted mx-auto" aria-hidden="true" />
+              <div>
+                <h4 className="text-sm font-semibold text-ink">No Exam Date Set</h4>
+                <p className="text-xs text-ink-muted mt-1 leading-relaxed">
+                  Add an exam date to any subject to track countdowns and pace daily tasks.
+                </p>
               </div>
               <Link
-                href="/study-plan"
-                className="text-xs font-semibold text-indigo-400 hover:underline"
+                href="/subjects"
+                className="inline-flex items-center justify-center px-4 py-2 rounded-xl text-xs font-medium bg-brand hover:bg-brand-hover text-white transition-colors"
               >
-                Manage
+                Open Academic Structure
+              </Link>
+            </Card>
+          )}
+
+          {/* Today's Tasks */}
+          <Card className="p-6">
+            <div className="flex items-center justify-between pb-4 border-b border-line">
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-brand" aria-hidden="true" />
+                <h3 className="text-base font-semibold text-ink">Today&apos;s Study Tasks</h3>
+              </div>
+              <Link href="/study-plan" className="text-xs font-medium text-brand hover:underline">
+                View all
               </Link>
             </div>
 
             {todayTasks.length === 0 ? (
-              <div className="py-8 text-center text-slate-400 text-xs">
-                No tasks scheduled for today.{" "}
-                <Link href="/study-plan" className="text-indigo-400 underline font-semibold">
+              <div className="py-8 text-center text-xs text-ink-muted space-y-2">
+                <p>No study plan available yet.</p>
+                <Link href="/study-plan" className="text-brand font-medium hover:underline inline-block">
                   Generate adaptive study plan
                 </Link>
               </div>
             ) : (
-              <div className="space-y-3 mt-4">
+              <div className="space-y-2.5 mt-4">
                 {todayTasks.map((task) => {
                   const isDone = task.status === "completed";
                   const isUpdating = taskUpdating === task.id;
@@ -629,43 +588,50 @@ export default function DashboardPage() {
                     <div
                       key={task.id}
                       onClick={() => !isUpdating && toggleTaskStatus(task.id, task.status)}
-                      className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-start gap-3 select-none ${
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if ((e.key === "Enter" || e.key === " ") && !isUpdating) {
+                          e.preventDefault();
+                          toggleTaskStatus(task.id, task.status);
+                        }
+                      }}
+                      className={`p-3.5 rounded-xl border transition-colors cursor-pointer flex items-start gap-3 focus-ring ${
                         isDone
-                          ? "bg-slate-900/40 border-slate-800/60 opacity-60"
-                          : "bg-slate-900/80 border-slate-700/60 hover:border-indigo-500/40"
+                          ? "bg-surface-secondary/60 border-line opacity-65"
+                          : "bg-surface-secondary border-line hover:border-line-strong"
                       }`}
                     >
-                      <button
-                        type="button"
-                        className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors ${
+                      <span
+                        className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 mt-0.5 border transition-colors ${
                           isDone
-                            ? "bg-emerald-500 text-white"
-                            : "border border-slate-600 text-transparent hover:border-indigo-400"
+                            ? "bg-success border-success text-white"
+                            : "border-line-strong bg-surface text-transparent"
                         }`}
                       >
                         {isUpdating ? (
-                          <RefreshCw className="w-3 h-3 animate-spin text-slate-300" />
+                          <RefreshCw className="w-3 h-3 animate-spin text-ink-muted" />
                         ) : (
-                          <CheckCircle2 className="w-3.5 h-3.5 fill-current" />
+                          <CheckCircle2 className="w-3.5 h-3.5" />
                         )}
-                      </button>
+                      </span>
 
-                      <div className="flex-1 min-w-0">
+                      <div className="min-w-0 flex-1">
                         <p
-                          className={`text-xs font-semibold leading-snug ${
-                            isDone ? "line-through text-slate-400" : "text-slate-100"
+                          className={`text-xs font-medium leading-snug ${
+                            isDone ? "line-through text-ink-muted" : "text-ink"
                           }`}
                         >
                           {task.title}
                         </p>
-                        <div className="flex items-center gap-2 text-[10px] text-slate-400 mt-1">
-                          <span>{task.duration} mins</span>
+                        <div className="flex items-center gap-2 text-[11px] text-ink-muted mt-1">
+                          <span>{task.duration}m</span>
                           <span>•</span>
-                          <span className="capitalize">{task.taskType}</span>
+                          <span className="capitalize">{task.taskType.replace("_", " ")}</span>
                           <span>•</span>
                           <span
-                            className={`font-semibold uppercase ${
-                              task.priority === "high" ? "text-red-400" : "text-slate-400"
+                            className={`font-medium capitalize ${
+                              task.priority === "high" ? "text-danger" : "text-ink-muted"
                             }`}
                           >
                             {task.priority}
@@ -677,7 +643,7 @@ export default function DashboardPage() {
                 })}
               </div>
             )}
-          </div>
+          </Card>
         </div>
       </div>
     </DashboardLayout>

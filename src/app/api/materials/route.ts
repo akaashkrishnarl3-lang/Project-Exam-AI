@@ -62,18 +62,13 @@ export async function POST(req: Request) {
         fileType = file.type || "application/octet-stream";
         const buffer = Buffer.from(await file.arrayBuffer());
 
-        if (filename.toLowerCase().endsWith(".pdf") || fileType === "application/pdf") {
-          try {
-            const { extractTextFromPDF } = await import("@/lib/pdf");
-            const pdfResult = await extractTextFromPDF(buffer);
-            extractedText = pdfResult.text;
-          } catch (pdfErr) {
-            console.warn("PDF extraction failed:", pdfErr);
-            extractedText = "";
-          }
-        } else {
-          extractedText = buffer.toString("utf-8");
-        }
+        const { extractAcademicDocument } = await import("@/lib/documents/extractor");
+        const docResult = await extractAcademicDocument({
+          buffer,
+          filename,
+          mimeType: fileType,
+        });
+        extractedText = docResult.rawText;
       }
     } else {
       const body = await req.json();

@@ -1,7 +1,14 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  serverExternalPackages: [
+    "unpdf",
+    "tesseract.js",
+    "word-extractor",
+    "mammoth",
+    "xlsx",
+    "jszip",
+  ],
 };
 
 export default nextConfig;

@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PrepAI — Complete Project Documentation</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #6366f1;
+      --accent-soft: rgba(99, 102, 241, 0.15);
+    }
+    @media print {
+      :root {
+        --bg: #ffffff;
+        --surface: #f8fafc;
+        --border: #cbd5e1;
+        --text: #0f172a;
+        --muted: #475569;
+        --accent: #4338ca;
+        --accent-soft: #eef2ff;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      margin: 0;
+      padding: 2rem 1rem;
+    }
+    .container { max-width: 980px; margin: 0 auto; }
+    header {
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 1.5rem;
+      margin-bottom: 2rem;
+    }
+    h1 { font-size: 2rem; margin: 0 0 0.5rem; }
+    h2 {
+      font-size: 1.35rem;
+      margin-top: 2.25rem;
+      padding-bottom: 0.4rem;
+      border-bottom: 1px solid var(--border);
+    }
+    h3 { font-size: 1.05rem; margin-top: 1.4rem; }
+    p, li { color: var(--text); }
+    .subtitle { color: var(--muted); margin: 0; }
+    .badge {
+      display: inline-block;
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      margin-right: 0.4rem;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0 1.5rem;
+      font-size: 0.92rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 0.6rem 0.75rem;
+      border: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th { background: var(--surface); font-weight: 600; }
+    code {
+      background: var(--surface);
+      padding: 0.15rem 0.35rem;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+    }
+    pre {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      overflow-x: auto;
+      font-size: 0.86rem;
+    }
+    pre code { background: transparent; padding: 0; }
+    .toc {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .toc a { color: var(--accent); text-decoration: none; }
+    .toc a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <span class="badge">prepai v0.1.0</span>
+        <span class="badge">Next.js 16.3.8</span>
+        <span class="badge">React 19.2.8</span>
+        <span class="badge">Prisma 6.4.0 + SQLite</span>
+      </div>
+      <h1>PrepAI — Adaptive Exam Preparation Platform</h1>
+      <p class="subtitle">Complete Technical, Architectural, Database, API, and User Guide Documentation</p>
+    </header>
+
+    <nav class="toc">
+      <strong>Contents</strong>
+      <ol>
+        <li><a href="#overview">Project Overview &amp; Technology Stack</a></li>
+        <li><a href="#architecture">Architecture, AI Layer &amp; Performance Engine</a></li>
+        <li><a href="#database">Database Schema (Prisma / SQLite)</a></li>
+        <li><a href="#api">API Endpoints Reference</a></li>
+        <li><a href="#ui">UI Pages, Components &amp; Universal Syllabus Workflow</a></li>
+        <li><a href="#setup">Environment Setup &amp; Scripts</a></li>
+      </ol>
+    </nav>
+
+    <section id="overview">
+      <h2>1. Project Overview &amp; Technology Stack</h2>
+      <p>
+        <strong>PrepAI</strong> is a full-stack Next.js App Router application designed for adaptive exam preparation across any academic discipline (Engineering, Medicine, Law, Commerce, Humanities, Sciences, Mathematics, Management, etc.).
+      </p>
+      <table>
+        <thead>
+          <tr><th>Layer</th><th>Technology</th><th>Version</th><th>Role</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Framework</td><td>Next.js (App Router)</td><td>16.3.8</td><td>Pages, layouts, and server API route handlers</td></tr>
+          <tr><td>UI &amp; Styling</td><td>React / Tailwind CSS v4</td><td>19.2.8 / ^4</td><td>Interactive dark-glass portal UI</td></tr>
+          <tr><td>Charts &amp; Icons</td><td>Recharts / Lucide React</td><td>^3.10.1 / ^1.50.0</td><td>Performance charts, trends, and iconography</td></tr>
+          <tr><td>Database ORM</td><td>Prisma + SQLite</td><td>6.4.0</td><td>Relational persistence (<code>prisma/dev.db</code>)</td></tr>
+          <tr><td>PDF Engine</td><td><code>pdf-parse</code></td><td>^2.4.5</td><td>Server-side PDF parsing with v1/v2 support</td></tr>
+          <tr><td>Auth</td><td><code>jsonwebtoken</code> + <code>bcryptjs</code></td><td>^9.0.3 / ^3.0.3</td><td>HTTP-only JWT session cookie (<code>prepai_session</code>)</td></tr>
+          <tr><td>AI Engine</td><td>Google Gemini API + Local Fallback</td><td>Server-side</td><td>Universal syllabus parsing, quizzes, tutor, past papers, plans</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="architecture">
+      <h2>2. Architecture, AI Layer &amp; Performance Engine</h2>
+      <pre><code>Browser UI (src/app/**/page.tsx &amp; src/components/*)
+   │  (HTTP-only JWT cookie: prepai_session, 7d expiry)
+   ▼
+Next.js Route Handlers (src/app/api/**/route.ts)
+   ├── src/lib/auth.ts         → hashPassword, verifyPassword, signToken, verifyToken, getCurrentUser
+   ├── src/lib/pdf.ts          → extractTextFromPDF (v1/v2), cleanPDFText, scanned/empty PDF check
+   ├── src/lib/ai/service.ts   → Gemini API calls + domain-independent deterministic fallbacks
+   ├── src/lib/performance.ts  → calculateStudentPerformance, calculateHistoricalExamPriority, adaptStudyPlanAfterQuiz
+   └── src/lib/prisma.ts       → Singleton PrismaClient ──► SQLite (prisma/dev.db)</code></pre>
+
+      <h3>Performance Classification Thresholds (<code>src/lib/performance.ts</code>)</h3>
+      <ul>
+        <li><strong>Weak:</strong> <code>accuracy &lt;= 49%</code></li>
+        <li><strong>Needs Improvement:</strong> <code>50% – 69%</code></li>
+        <li><strong>Good:</strong> <code>70% – 84%</code></li>
+        <li><strong>Strong:</strong> <code>accuracy &gt;= 85%</code></li>
+      </ul>
+      <p>
+        Submitting a quiz via <code>POST /api/quiz/[id]</code> triggers <code>adaptStudyPlanAfterQuiz()</code>, automatically raising pending study tasks on weak/high-historical-priority topics to <code>priority: "high"</code> (&ge; 45 min) and reducing mastered strong topics to light revision (<code>priority: "low"</code>, &le; 20 min).
+      </p>
+    </section>
+
+    <section id="database">
+      <h2>3. Database Schema (<code>prisma/schema.prisma</code>)</h2>
+      <table>
+        <thead>
+          <tr><th>Model</th><th>Purpose</th><th>Key Fields</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>User</code></td><td>Student accounts</td><td><code>id</code>, <code>name</code>, <code>email</code> (unique), <code>passwordHash</code>, <code>studyHours</code></td></tr>
+          <tr><td><code>Subject</code></td><td>Academic courses</td><td><code>id</code>, <code>userId</code>, <code>name</code>, <code>description</code>, <code>examDate</code>, <code>dailyStudyMinutes</code>, <code>targetScore</code></td></tr>
+          <tr><td><code>Unit</code></td><td>Section containers (Unit/Module/Chapter)</td><td><code>id</code>, <code>subjectId</code>, <code>name</code>, <code>order</code></td></tr>
+          <tr><td><code>Topic</code></td><td>Curriculum topics &amp; subtopics</td><td><code>id</code>, <code>unitId</code>, <code>name</code>, <code>description</code>, <code>order</code></td></tr>
+          <tr><td><code>StudyMaterial</code></td><td>Notes &amp; PDFs</td><td><code>id</code>, <code>userId</code>, <code>subjectId</code>, <code>topicId?</code>, <code>filename</code>, <code>fileType</code>, <code>extractedText</code></td></tr>
+          <tr><td><code>PastPaper</code></td><td>Past exam papers</td><td><code>id</code>, <code>userId</code>, <code>subjectId</code>, <code>title</code>, <code>examYear?</code>, <code>filename</code>, <code>extractedText</code></td></tr>
+          <tr><td><code>PastPaperQuestion</code></td><td>Extracted exam questions</td><td><code>id</code>, <code>pastPaperId</code>, <code>questionText</code>, <code>questionType</code>, <code>marks</code>, <code>topicId?</code>, <code>difficulty</code></td></tr>
+          <tr><td><code>QuestionPattern</code></td><td>Cross-year recurring patterns</td><td><code>id</code>, <code>subjectId</code>, <code>topicId?</code>, <code>patternType</code>, <code>frequency</code>, <code>yearsAppeared</code>, <code>evidence</code></td></tr>
+          <tr><td><code>Question</code></td><td>Generated quiz questions</td><td><code>id</code>, <code>subjectId</code>, <code>topicId</code>, <code>questionText</code>, <code>type</code>, <code>difficulty</code>, <code>options</code>, <code>correctAnswer</code>, <code>explanation</code></td></tr>
+          <tr><td><code>Quiz</code> / <code>QuizQuestion</code></td><td>Quiz assemblies</td><td><code>id</code>, <code>userId</code>, <code>subjectId</code>, <code>title</code>, ordered question links</td></tr>
+          <tr><td><code>QuizAttempt</code> / <code>Answer</code></td><td>Student submissions</td><td><code>score</code>, <code>totalQuestions</code>, <code>selectedAnswer</code>, <code>isCorrect</code>, <code>timeTaken?</code></td></tr>
+          <tr><td><code>StudyPlan</code> / <code>StudyTask</code></td><td>Adaptive schedules</td><td><code>availableHoursPerDay</code>, <code>preferredDays</code>, <code>date</code>, <code>duration</code>, <code>taskType</code>, <code>priority</code>, <code>status</code></td></tr>
+          <tr><td><code>TutorConversation</code> / <code>TutorMessage</code></td><td>Persistent AI Tutor threads</td><td><code>title</code>, <code>role</code>, <code>content</code>, <code>isGroundedInMaterial</code>, <code>citedSources</code>, <code>keyTakeaways</code>, <code>followUpQuestions</code></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="api">
+      <h2>4. API Endpoints Reference (<code>src/app/api/**</code>)</h2>
+      <table>
+        <thead>
+          <tr><th>Domain</th><th>Endpoints</th><th>Responsibility</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Auth &amp; Profile</td><td><code>POST /api/auth/register</code>, <code>login</code>, <code>logout</code>; <code>GET /api/auth/me</code>; <code>GET/PUT /api/profile</code></td><td>Account creation, session cookies, and profile settings</td></tr>
+          <tr><td>Dashboard</td><td><code>GET /api/dashboard</code></td><td>Dashboard aggregation and primary recommendations</td></tr>
+          <tr><td>Subjects</td><td><code>GET/POST /api/subjects</code>; <code>GET/PUT/DELETE /api/subjects/[id]</code></td><td>Subject CRUD, inline unit/topic additions</td></tr>
+          <tr><td>Universal Syllabus</td><td><code>POST /api/syllabus/extract</code>; <code>POST /api/syllabus/confirm</code></td><td>PDF/text parsing, multi-subject extraction, reviewed persistence</td></tr>
+          <tr><td>Materials</td><td><code>GET/POST/DELETE /api/materials</code></td><td>Upload PDF or text study notes linked to subjects/topics</td></tr>
+          <tr><td>Past Papers</td><td><code>GET/POST/DELETE /api/past-papers</code>; <code>POST .../confirm</code>; <code>GET .../trends</code>; <code>POST .../practice</code></td><td>Extract historical questions, compute frequency trends, generate pattern quizzes</td></tr>
+          <tr><td>Quizzes &amp; Review</td><td><code>POST /api/quiz/generate</code>; <code>GET/POST /api/quiz/[id]</code>; <code>GET/POST /api/mistakes</code>; <code>GET /api/analytics</code></td><td>Quiz generation, grading + plan adaptation, mistake log, analytics</td></tr>
+          <tr><td>Study Plan</td><td><code>GET/POST/PATCH /api/study-plan</code></td><td>Generate schedules and toggle task completion</td></tr>
+          <tr><td>AI Tutor</td><td><code>POST /api/tutor</code>; <code>GET/POST /api/tutor/conversations</code>; <code>GET/PATCH/DELETE .../conversations/[id]</code></td><td>Persistent material-grounded multi-turn AI tutoring</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="ui">
+      <h2>5. UI Pages &amp; Universal Syllabus Extraction</h2>
+      <p>
+        Core routes: <code>/dashboard</code>, <code>/subjects</code>, <code>/syllabus</code>, <code>/materials</code>, <code>/past-papers</code> (plus <code>/trends</code> and <code>/practice</code>), <code>/quiz/generate</code>, <code>/quiz/[id]</code>, <code>/study-plan</code>, <code>/mistakes</code>, <code>/analytics</code>, <code>/tutor</code>, and <code>/profile</code>.
+      </p>
+      <p>
+        The <strong>Universal AI Syllabus Extraction</strong> workflow supports <code>.pdf</code>, <code>.txt</code>, <code>.md</code>, and pasted text across all academic disciplines. It preserves original terminology (Modules, Chapters, Units, Sections, Parts, Practicals), separates multi-subject documents, detects scanned PDFs cleanly without injecting dummy subjects, and provides an interactive review editor for metadata, sections, topics, subtopics, and ordering before saving.
+      </p>
+    </section>
+
+    <section id="setup">
+      <h2>6. Environment Setup &amp; Scripts</h2>
+      <ul>
+        <li><strong><code>.env</code> keys:</strong> <code>DATABASE_URL</code> (SQLite path), <code>JWT_SECRET</code>, <code>GEMINI_API_KEY</code> (optional for live Gemini calls; local fallback activates when absent), <code>OPENAI_API_KEY</code>.</li>
+        <li><strong>Initialize DB:</strong> <code>npm install &amp;&amp; npx prisma generate &amp;&amp; npx prisma db push</code></li>
+        <li><strong>Run App:</strong> <code>npm run dev</code> (dev), <code>npm run build</code> &amp; <code>npm run start</code> (prod), <code>npm run lint</code> (ESLint), <code>npx tsc --noEmit</code> (TypeScript check).</li>
+      </ul>
+    </section>
+  </div>
+</body>
+</html>

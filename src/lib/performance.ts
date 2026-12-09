@@ -276,7 +276,7 @@ export async function calculateStudentPerformance(userId: string, subjectId?: st
     overallAccuracy,
     totalAttempted,
     totalCorrect,
-    streakDays: Math.max(streakDays, attempts.length > 0 ? 3 : 0),
+    streakDays,
   };
 }
 

@@ -1,18 +1,18 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import DashboardLayout from "@/components/DashboardLayout";
+import { AlertTriangle, CheckCircle2, Loader2, RotateCcw } from "lucide-react";
 import {
-  AlertTriangle,
-  Zap,
-  CheckCircle2,
-  XCircle,
-  Filter,
-  Loader2,
-  RotateCcw,
-  Sparkles,
-} from "lucide-react";
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  PageHeader,
+  Select,
+  Skeleton,
+} from "@/components/ui/primitives";
 
 interface MistakeItem {
   questionId: string;
@@ -34,34 +34,44 @@ export default function MistakesPage() {
   const router = useRouter();
   const [mistakes, setMistakes] = useState<MistakeItem[]>([]);
   const [loading, setLoading] = useState(true);
-
-  // Filters (Section 16: Subject, Topic, Difficulty)
   const [selectedSubject, setSelectedSubject] = useState("all");
   const [selectedDifficulty, setSelectedDifficulty] = useState("all");
-
   const [practicing, setPracticing] = useState(false);
 
-  const fetchMistakes = useCallback(async () => {
-    try {
-      const res = await fetch("/api/mistakes");
-      if (res.ok) {
-        const data = await res.json();
-        setMistakes(data.mistakes);
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const res = await fetch("/api/mistakes");
+        if (res.ok) {
+          const data = await res.json();
+          if (!cancelled) setMistakes(data.mistakes || []);
+        }
+      } catch (err) {
+        console.error("Fetch mistakes error:", err);
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-    } catch (err) {
-      console.error("Fetch mistakes error:", err);
-    } finally {
-      setLoading(false);
     }
+    load();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  useEffect(() => {
-    fetchMistakes();
-  }, [fetchMistakes]);
+  const filteredMistakes = mistakes.filter((m) => {
+    if (selectedSubject !== "all" && m.subjectName !== selectedSubject) return false;
+    if (
+      selectedDifficulty !== "all" &&
+      m.difficulty.toLowerCase() !== selectedDifficulty.toLowerCase()
+    ) {
+      return false;
+    }
+    return true;
+  });
 
-  // "Practice My Mistakes" action (Section 16)
   const handlePracticeMistakes = async () => {
-    if (mistakes.length === 0) return;
+    if (filteredMistakes.length === 0) return;
     setPracticing(true);
 
     try {
@@ -83,147 +93,136 @@ export default function MistakesPage() {
     }
   };
 
-  const filteredMistakes = mistakes.filter((m) => {
-    if (selectedSubject !== "all" && m.subjectName !== selectedSubject) return false;
-    if (selectedDifficulty !== "all" && m.difficulty.toLowerCase() !== selectedDifficulty.toLowerCase()) return false;
-    return true;
-  });
-
   const availableSubjects = Array.from(new Set(mistakes.map((m) => m.subjectName)));
 
   return (
     <DashboardLayout>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-3">
-            <span>Mistake Review</span>
-            <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-red-500/20 text-red-300 border border-red-500/30">
-              {mistakes.length} Missed Questions
-            </span>
-          </h1>
-          <p className="text-slate-400 text-sm mt-1">
-            Analyze your errors, study explanations, and generate targeted drills to eliminate recurring misconceptions.
-          </p>
-        </div>
+      <PageHeader
+        title="Mistake Review"
+        description="Analyze missed questions, review explanations, and re-practice recurring errors."
+        badge={<Badge variant="error">{mistakes.length} Missed Questions</Badge>}
+        actions={
+          mistakes.length > 0 ? (
+            <Button
+              onClick={handlePracticeMistakes}
+              disabled={practicing || filteredMistakes.length === 0}
+            >
+              {practicing ? (
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <RotateCcw className="w-4 h-4" aria-hidden="true" />
+              )}
+              <span>Practice My Mistakes ({filteredMistakes.length})</span>
+            </Button>
+          ) : undefined
+        }
+      />
 
-        {mistakes.length > 0 && (
-          <button
-            onClick={handlePracticeMistakes}
-            disabled={practicing || filteredMistakes.length === 0}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold bg-gradient-to-r from-red-600 to-indigo-600 hover:from-red-500 hover:to-indigo-500 text-white shadow-lg shadow-red-600/25 transition-all cursor-pointer disabled:opacity-50 self-start sm:self-auto"
-          >
-            {practicing ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
-            <span>Practice My Mistakes ({filteredMistakes.length})</span>
-          </button>
-        )}
-      </div>
-
-      {/* FILTER BAR (Section 16: Group / Filter by Subject, Topic, Difficulty) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-4 glass-card rounded-xl">
+      {/* Filter Bar */}
+      <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-slate-400">Subject:</span>
-            <select
+            <label htmlFor="mistake-sub" className="text-xs font-medium text-ink-muted">
+              Subject:
+            </label>
+            <Select
+              id="mistake-sub"
               value={selectedSubject}
               onChange={(e) => setSelectedSubject(e.target.value)}
-              className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-200 outline-none"
+              className="w-auto py-1.5 text-xs"
             >
               <option value="all">All Subjects</option>
               {availableSubjects.map((sub) => (
-                <option key={sub} value={sub}>{sub}</option>
+                <option key={sub} value={sub}>
+                  {sub}
+                </option>
               ))}
-            </select>
+            </Select>
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-slate-400">Difficulty:</span>
-            <select
+            <label htmlFor="mistake-diff" className="text-xs font-medium text-ink-muted">
+              Difficulty:
+            </label>
+            <Select
+              id="mistake-diff"
               value={selectedDifficulty}
               onChange={(e) => setSelectedDifficulty(e.target.value)}
-              className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-200 outline-none"
+              className="w-auto py-1.5 text-xs"
             >
               <option value="all">All Difficulties</option>
               <option value="easy">Easy</option>
               <option value="medium">Medium</option>
               <option value="hard">Hard</option>
-            </select>
+            </Select>
           </div>
         </div>
 
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-ink-muted">
           Showing {filteredMistakes.length} of {mistakes.length} mistakes
         </span>
-      </div>
+      </Card>
 
-      {/* MISTAKES CARDS */}
+      {/* Mistakes List */}
       {loading ? (
-        <div className="space-y-4 animate-pulse">
+        <div className="space-y-4">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-44 rounded-2xl bg-slate-800/40" />
+            <Skeleton key={i} className="h-44" />
           ))}
         </div>
       ) : filteredMistakes.length === 0 ? (
-        <div className="glass-card p-12 text-center rounded-2xl">
-          <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto mb-3" />
-          <h3 className="text-lg font-bold text-white">No Mistakes Found!</h3>
-          <p className="text-sm text-slate-400 max-w-sm mx-auto mt-1">
-            You currently have no recorded mistakes in this category. Take more quizzes to challenge yourself!
-          </p>
-        </div>
+        <EmptyState
+          icon={CheckCircle2}
+          title="No Mistakes Recorded"
+          description="You do not have any incorrect answers matching the current filters. Take quizzes to build your review log."
+        />
       ) : (
         <div className="space-y-4">
           {filteredMistakes.map((m, idx) => (
-            <div
-              key={m.questionId}
-              className="glass-card p-6 rounded-2xl border border-red-500/20 space-y-4"
-            >
+            <Card key={m.questionId} className="p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-400">Question {idx + 1}</span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                    {m.subjectName}
-                  </span>
-                  <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
-                    {m.topicName}
-                  </span>
-                  <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 uppercase">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold text-ink-muted">Question {idx + 1}</span>
+                  <Badge variant="accent">{m.subjectName}</Badge>
+                  <Badge variant="neutral">{m.topicName}</Badge>
+                  <Badge variant="neutral" className="uppercase">
                     {m.difficulty}
-                  </span>
+                  </Badge>
                 </div>
 
                 {m.mistakeCount >= 2 && (
-                  <span className="text-xs font-bold text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-full border border-amber-500/20 flex items-center gap-1">
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    <span>Missed {m.mistakeCount} times (Repeated Error)</span>
-                  </span>
+                  <Badge variant="warning">
+                    <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+                    <span>Missed {m.mistakeCount} times</span>
+                  </Badge>
                 )}
               </div>
 
-              <h3 className="text-sm sm:text-base font-bold text-white leading-snug">
+              <h3 className="text-sm sm:text-base font-semibold text-ink leading-snug">
                 {m.questionText}
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="p-3 rounded-xl bg-red-950/30 border border-red-500/30">
-                  <span className="text-red-400 block text-[10px] font-bold uppercase mb-1">
-                    Your Incorrect Answer
+                <div className="p-3.5 rounded-xl bg-danger-soft border border-danger/25">
+                  <span className="text-danger block text-[11px] font-semibold uppercase mb-1">
+                    Your Answer
                   </span>
-                  <span className="text-red-200 font-semibold">{m.lastSelectedAnswer}</span>
+                  <span className="text-ink font-medium">{m.lastSelectedAnswer}</span>
                 </div>
 
-                <div className="p-3 rounded-xl bg-emerald-950/30 border border-emerald-500/30">
-                  <span className="text-emerald-400 block text-[10px] font-bold uppercase mb-1">
+                <div className="p-3.5 rounded-xl bg-success-soft border border-success/25">
+                  <span className="text-success block text-[11px] font-semibold uppercase mb-1">
                     Correct Answer
                   </span>
-                  <span className="text-emerald-200 font-semibold">{m.correctAnswer}</span>
+                  <span className="text-ink font-medium">{m.correctAnswer}</span>
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 text-xs text-slate-300 leading-relaxed">
-                <strong className="text-indigo-400 block mb-1">Why this answer is correct:</strong>
+              <div className="p-3.5 rounded-xl bg-surface-secondary border border-line text-xs text-ink-muted leading-relaxed">
+                <strong className="text-ink block mb-1">Explanation</strong>
                 {m.explanation}
               </div>
-            </div>
+            </Card>
           ))}
         </div>
       )}

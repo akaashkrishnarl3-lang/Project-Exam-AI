@@ -1,22 +1,21 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import DashboardLayout from "@/components/DashboardLayout";
-import {
-  CalendarCheck2,
-  Clock,
-  Sparkles,
-  CheckCircle2,
-  AlertCircle,
-  Plus,
-  RefreshCw,
-  BookOpen,
-  ArrowRight,
-  Filter,
-  Check,
-  Zap,
-} from "lucide-react";
 import Link from "next/link";
+import DashboardLayout from "@/components/DashboardLayout";
+import { CalendarCheck2, Check, Clock, Filter, RefreshCw, Sparkles, Zap } from "lucide-react";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Input,
+  Modal,
+  PageHeader,
+  Select,
+  Skeleton,
+} from "@/components/ui/primitives";
 
 interface StudyTask {
   id: string;
@@ -53,14 +52,11 @@ export default function StudyPlanPage() {
   const [planInfo, setPlanInfo] = useState<StudyPlanInfo | null>(null);
   const [tasks, setTasks] = useState<StudyTask[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [selectedSubjectId, setSelectedSubjectId] = useState("");
   const [loading, setLoading] = useState(true);
 
-  // Filter
   const [filterType, setFilterType] = useState<string>("all");
   const [filterDay, setFilterDay] = useState<"all" | "today">("all");
 
-  // Re-generate modal
   const [showGenerateModal, setShowGenerateModal] = useState(false);
   const [targetSubject, setTargetSubject] = useState("");
   const [targetExamDate, setTargetExamDate] = useState("");
@@ -71,10 +67,7 @@ export default function StudyPlanPage() {
   const fetchPlan = useCallback(async (subId?: string) => {
     try {
       const url = subId ? `/api/study-plan?subjectId=${subId}` : "/api/study-plan";
-      const [planRes, subRes] = await Promise.all([
-        fetch(url),
-        fetch("/api/subjects"),
-      ]);
+      const [planRes, subRes] = await Promise.all([fetch(url), fetch("/api/subjects")]);
 
       if (planRes.ok) {
         const data = await planRes.json();
@@ -85,8 +78,8 @@ export default function StudyPlanPage() {
       if (subRes.ok) {
         const data = await subRes.json();
         setSubjects(data.subjects);
-        if (data.subjects.length > 0 && !targetSubject) {
-          setTargetSubject(data.subjects[0].id);
+        if (data.subjects.length > 0) {
+          setTargetSubject((prev) => prev || data.subjects[0].id);
         }
       }
     } catch (err) {
@@ -94,11 +87,41 @@ export default function StudyPlanPage() {
     } finally {
       setLoading(false);
     }
-  }, [targetSubject]);
+  }, []);
 
   useEffect(() => {
-    fetchPlan();
-  }, [fetchPlan]);
+    let cancelled = false;
+    async function load() {
+      try {
+        const [planRes, subRes] = await Promise.all([
+          fetch("/api/study-plan"),
+          fetch("/api/subjects"),
+        ]);
+
+        if (!cancelled && planRes.ok) {
+          const data = await planRes.json();
+          setPlanInfo(data.studyPlan);
+          setTasks(data.allTasks || []);
+        }
+
+        if (!cancelled && subRes.ok) {
+          const data = await subRes.json();
+          setSubjects(data.subjects);
+          if (data.subjects.length > 0) {
+            setTargetSubject((prev) => prev || data.subjects[0].id);
+          }
+        }
+      } catch (err) {
+        console.error("Fetch plan error:", err);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const toggleTask = async (taskId: string, currentStatus: string) => {
     const nextStatus = currentStatus === "completed" ? "pending" : "completed";
@@ -111,7 +134,9 @@ export default function StudyPlanPage() {
 
       if (res.ok) {
         setTasks((prev) =>
-          prev.map((t) => (t.id === taskId ? { ...t, status: nextStatus as "pending" | "completed" } : t))
+          prev.map((t) =>
+            t.id === taskId ? { ...t, status: nextStatus as "pending" | "completed" } : t
+          )
         );
         if (planInfo) {
           const delta = nextStatus === "completed" ? 1 : -1;
@@ -119,7 +144,8 @@ export default function StudyPlanPage() {
           setPlanInfo({
             ...planInfo,
             completedCount: newCompleted,
-            progressPercent: planInfo.totalCount > 0 ? Math.round((newCompleted / planInfo.totalCount) * 100) : 0,
+            progressPercent:
+              planInfo.totalCount > 0 ? Math.round((newCompleted / planInfo.totalCount) * 100) : 0,
           });
         }
       }
@@ -158,7 +184,6 @@ export default function StudyPlanPage() {
   };
 
   const todayStr = new Date().toISOString().split("T")[0];
-
   const filteredTasks = tasks.filter((t) => {
     if (filterType !== "all" && t.taskType !== filterType) return false;
     if (filterDay === "today" && t.date.split("T")[0] !== todayStr) return false;
@@ -167,100 +192,89 @@ export default function StudyPlanPage() {
 
   return (
     <DashboardLayout>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-3">
-            <span>Adaptive Study Plan</span>
-            <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-              Auto-Calibrating
-            </span>
-          </h1>
-          <p className="text-slate-400 text-sm mt-1">
-            Dynamic schedules that prioritize your weakest topics and reduce redundant drills.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setShowGenerateModal(true)}
-            className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/30 transition-all cursor-pointer"
-          >
-            <Sparkles className="w-4 h-4" />
+      <PageHeader
+        title="Adaptive Study Plan"
+        description="Dynamic schedules calibrated around weak topics, exam dates, and daily capacity."
+        badge={<Badge variant="accent">Auto-Calibrating</Badge>}
+        actions={
+          <Button onClick={() => setShowGenerateModal(true)}>
+            <Sparkles className="w-4 h-4" aria-hidden="true" />
             <span>Generate / Re-optimize Plan</span>
-          </button>
-        </div>
-      </div>
+          </Button>
+        }
+      />
 
-      {/* ADAPTIVE REASON BANNER (Section 14) */}
       {(adaptationReason || planInfo) && (
-        <div className="p-4 rounded-xl bg-gradient-to-r from-indigo-950/40 to-slate-900 border border-indigo-500/30 flex items-start gap-3">
-          <Sparkles className="w-4 h-4 text-indigo-400 flex-shrink-0 mt-0.5" />
-          <div className="text-xs text-slate-300 leading-relaxed">
-            <strong className="text-white block mb-0.5">How this plan adapts to you:</strong>
-            {adaptationReason ||
-              "Your study plan continuously scans completed quizzes. When you miss questions, related topics automatically jump to HIGH priority and receive extra practice blocks. Mastered topics shift to light maintenance."}
-          </div>
-        </div>
+        <Alert variant="info" title="Adaptive Prioritization">
+          {adaptationReason ||
+            "Completed quizzes automatically update task priority. Weak topics receive extra practice blocks while mastered topics shift to light maintenance."}
+        </Alert>
       )}
 
-      {/* OVERVIEW PROGRESS CARD */}
       {planInfo && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <div className="glass-card p-4 rounded-xl">
-            <span className="text-xs text-slate-400">Target Subject</span>
-            <p className="text-base font-bold text-white mt-1">{planInfo.subjectName}</p>
-          </div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <Card className="p-4">
+            <span className="text-xs text-ink-muted">Target Subject</span>
+            <p className="text-sm sm:text-base font-semibold text-ink mt-1 truncate">
+              {planInfo.subjectName}
+            </p>
+          </Card>
 
-          <div className="glass-card p-4 rounded-xl">
-            <span className="text-xs text-slate-400">Daily Study Capacity</span>
-            <p className="text-base font-bold text-white mt-1">{planInfo.availableHoursPerDay} Hours / Day</p>
-          </div>
+          <Card className="p-4">
+            <span className="text-xs text-ink-muted">Daily Capacity</span>
+            <p className="text-sm sm:text-base font-semibold text-ink mt-1">
+              {planInfo.availableHoursPerDay} hrs / day
+            </p>
+          </Card>
 
-          <div className="glass-card p-4 rounded-xl">
-            <span className="text-xs text-slate-400">Tasks Completed</span>
-            <p className="text-base font-bold text-emerald-400 mt-1">
+          <Card className="p-4">
+            <span className="text-xs text-ink-muted">Completed</span>
+            <p className="text-sm sm:text-base font-semibold text-success mt-1">
               {planInfo.completedCount} / {planInfo.totalCount} ({planInfo.progressPercent}%)
             </p>
-          </div>
+          </Card>
 
-          <div className="glass-card p-4 rounded-xl">
-            <span className="text-xs text-slate-400">Plan Status</span>
-            <p className="text-base font-bold text-indigo-400 mt-1">Active & Calibrating</p>
-          </div>
+          <Card className="p-4">
+            <span className="text-xs text-ink-muted">Plan Status</span>
+            <p className="text-sm sm:text-base font-semibold text-brand mt-1">Active</p>
+          </Card>
         </div>
       )}
 
-      {/* FILTER BAR */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-slate-800">
-        <div className="flex items-center gap-2">
+      {/* Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-line">
+        <div className="inline-flex p-1 rounded-xl bg-surface-secondary border border-line">
           <button
+            type="button"
             onClick={() => setFilterDay("all")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              filterDay === "all" ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-white"
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+              filterDay === "all" ? "bg-surface text-ink shadow-xs" : "text-ink-muted hover:text-ink"
             }`}
           >
             All Scheduled Days
           </button>
           <button
+            type="button"
             onClick={() => setFilterDay("today")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              filterDay === "today" ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-white"
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+              filterDay === "today" ? "bg-surface text-ink shadow-xs" : "text-ink-muted hover:text-ink"
             }`}
           >
             Today Only
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <Filter className="w-3.5 h-3.5 text-slate-500" />
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <Filter className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
           {["all", "learn", "practice", "revise", "mock_test"].map((t) => (
             <button
               key={t}
+              type="button"
               onClick={() => setFilterType(t)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-medium capitalize transition-all cursor-pointer ${
+              className={`px-2.5 py-1 rounded-lg text-xs font-medium capitalize transition-colors cursor-pointer border ${
                 filterType === t
-                  ? "bg-slate-800 text-indigo-300 border border-indigo-500/40"
-                  : "text-slate-500 hover:text-slate-300"
+                  ? "bg-brand-soft text-brand border-brand/25"
+                  : "bg-surface text-ink-muted border-line hover:text-ink"
               }`}
             >
               {t.replace("_", " ")}
@@ -269,27 +283,22 @@ export default function StudyPlanPage() {
         </div>
       </div>
 
-      {/* TASKS TIMELINE */}
+      {/* Tasks Timeline */}
       {loading ? (
-        <div className="space-y-3 animate-pulse">
+        <div className="space-y-3">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-16 rounded-xl bg-slate-800/40" />
+            <Skeleton key={i} className="h-16" />
           ))}
         </div>
       ) : filteredTasks.length === 0 ? (
-        <div className="glass-card p-12 text-center rounded-2xl">
-          <CalendarCheck2 className="w-12 h-12 text-slate-500 mx-auto mb-3" />
-          <h3 className="text-base font-bold text-white">No Study Tasks Found</h3>
-          <p className="text-xs text-slate-400 max-w-sm mx-auto mt-1 mb-6">
-            Generate an adaptive study plan tailored to your weak topics, exam countdown, and daily capacity.
-          </p>
-          <button
-            onClick={() => setShowGenerateModal(true)}
-            className="px-5 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/30"
-          >
-            Generate Adaptive Plan
-          </button>
-        </div>
+        <EmptyState
+          icon={CalendarCheck2}
+          title="No Study Plan Available Yet"
+          description="Generate an adaptive study plan tailored to your syllabus topics, exam countdown, and daily study hours."
+          action={
+            <Button onClick={() => setShowGenerateModal(true)}>Generate Adaptive Plan</Button>
+          }
+        />
       ) : (
         <div className="space-y-3">
           {filteredTasks.map((task) => {
@@ -301,145 +310,142 @@ export default function StudyPlanPage() {
             });
 
             return (
-              <div
+              <Card
                 key={task.id}
-                className={`p-4 rounded-2xl glass-card transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                  isDone ? "opacity-60 bg-slate-900/40" : "hover:border-indigo-500/40"
+                className={`p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                  isDone ? "opacity-65" : ""
                 }`}
               >
                 <div className="flex items-start gap-3.5">
                   <button
+                    type="button"
                     onClick={() => toggleTask(task.id, task.status)}
-                    className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 transition-colors cursor-pointer ${
+                    aria-label={isDone ? `Mark "${task.title}" pending` : `Mark "${task.title}" completed`}
+                    className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 mt-0.5 border transition-colors cursor-pointer focus-ring ${
                       isDone
-                        ? "bg-emerald-500 text-white"
-                        : "border border-slate-600 hover:border-indigo-400 text-transparent"
+                        ? "bg-success border-success text-white"
+                        : "border-line-strong bg-surface text-transparent hover:border-brand"
                     }`}
                   >
-                    <Check className="w-4 h-4 stroke-[3]" />
+                    <Check className="w-3.5 h-3.5 stroke-[2.5]" />
                   </button>
 
                   <div>
-                    <h4
-                      className={`text-sm font-bold leading-snug ${
-                        isDone ? "line-through text-slate-400" : "text-white"
+                    <h3
+                      className={`text-sm font-semibold leading-snug ${
+                        isDone ? "line-through text-ink-muted" : "text-ink"
                       }`}
                     >
                       {task.title}
-                    </h4>
+                    </h3>
 
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 mt-1">
-                      <span className="font-semibold text-slate-300">{taskDate}</span>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted mt-1.5">
+                      <span className="font-medium text-ink">{taskDate}</span>
                       <span>•</span>
-                      <span className="flex items-center gap-1">
-                        <Clock className="w-3 h-3 text-slate-500" />
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="w-3 h-3" aria-hidden="true" />
                         <span>{task.duration} mins</span>
                       </span>
                       <span>•</span>
-                      <span className="capitalize px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-[10px] font-semibold text-slate-300">
+                      <Badge variant="neutral" className="capitalize">
                         {task.taskType.replace("_", " ")}
-                      </span>
-                      <span>•</span>
-                      <span
-                        className={`text-[10px] font-bold uppercase ${
+                      </Badge>
+                      <Badge
+                        variant={
                           task.priority === "high"
-                            ? "text-red-400"
+                            ? "error"
                             : task.priority === "medium"
-                            ? "text-amber-400"
-                            : "text-slate-400"
-                        }`}
+                            ? "warning"
+                            : "neutral"
+                        }
+                        className="capitalize"
                       >
-                        {task.priority} Priority
-                      </span>
+                        {task.priority} priority
+                      </Badge>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 self-end sm:self-auto">
-                  <Link
-                    href={`/quiz/generate?topicId=${task.topicId}`}
-                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 flex items-center gap-1.5 transition-all"
-                  >
-                    <Zap className="w-3 h-3" />
-                    <span>Practice Topic</span>
-                  </Link>
-                </div>
-              </div>
+                <Link
+                  href={`/quiz/generate?topicId=${task.topicId}`}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-surface-secondary hover:bg-line text-ink border border-line transition-colors self-end sm:self-center flex-shrink-0"
+                >
+                  <Zap className="w-3.5 h-3.5 text-brand" aria-hidden="true" />
+                  <span>Practice Topic</span>
+                </Link>
+              </Card>
             );
           })}
         </div>
       )}
 
-      {/* GENERATE PLAN MODAL */}
-      {showGenerateModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg glass-card p-6 md:p-8 rounded-2xl shadow-2xl relative border border-slate-700">
-            <h3 className="text-xl font-bold text-white mb-1">Generate Adaptive Study Plan</h3>
-            <p className="text-xs text-slate-400 mb-6">
-              AI balances your weak topics, exam date, and daily study capacity.
-            </p>
-
-            <form onSubmit={handleGeneratePlan} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Subject</label>
-                <select
-                  value={targetSubject}
-                  onChange={(e) => setTargetSubject(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-medium text-slate-100 focus:border-indigo-500 outline-none"
-                >
-                  {subjects.map((s) => (
-                    <option key={s.id} value={s.id}>{s.name}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Exam Date</label>
-                <input
-                  type="date"
-                  value={targetExamDate}
-                  onChange={(e) => setTargetExamDate(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:border-indigo-500 outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Available Study Hours per Day
-                </label>
-                <input
-                  type="number"
-                  min="0.5"
-                  max="12"
-                  step="0.5"
-                  value={dailyHours}
-                  onChange={(e) => setDailyHours(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:border-indigo-500 outline-none"
-                />
-              </div>
-
-              <div className="pt-4 flex items-center justify-end gap-3 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setShowGenerateModal(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white"
-                >
-                  Cancel
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={generating}
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white flex items-center gap-1.5 disabled:opacity-50"
-                >
-                  {generating ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                  <span>{generating ? "Calibrating Plan..." : "Generate Adaptive Plan"}</span>
-                </button>
-              </div>
-            </form>
+      {/* Generate Plan Modal */}
+      <Modal
+        isOpen={showGenerateModal}
+        onClose={() => setShowGenerateModal(false)}
+        title="Generate Adaptive Study Plan"
+        subtitle="Balances weak topics, exam date, and daily study capacity."
+      >
+        <form onSubmit={handleGeneratePlan} className="space-y-4">
+          <div>
+            <label htmlFor="plan-subject" className="block text-xs font-medium text-ink mb-1.5">
+              Subject
+            </label>
+            <Select
+              id="plan-subject"
+              value={targetSubject}
+              onChange={(e) => setTargetSubject(e.target.value)}
+            >
+              {subjects.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </Select>
           </div>
-        </div>
-      )}
+
+          <div>
+            <label htmlFor="plan-date" className="block text-xs font-medium text-ink mb-1.5">
+              Exam Date
+            </label>
+            <Input
+              id="plan-date"
+              type="date"
+              value={targetExamDate}
+              onChange={(e) => setTargetExamDate(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="plan-hours" className="block text-xs font-medium text-ink mb-1.5">
+              Available Study Hours per Day
+            </label>
+            <Input
+              id="plan-hours"
+              type="number"
+              min="0.5"
+              max="12"
+              step="0.5"
+              value={dailyHours}
+              onChange={(e) => setDailyHours(e.target.value)}
+            />
+          </div>
+
+          <div className="pt-4 flex items-center justify-end gap-2.5 border-t border-line">
+            <Button type="button" variant="ghost" onClick={() => setShowGenerateModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={generating}>
+              {generating ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>{generating ? "Calibrating Plan..." : "Generate Plan"}</span>
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </DashboardLayout>
   );
 }
